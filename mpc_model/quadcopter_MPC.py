@@ -5,6 +5,7 @@ import matplotlib.animation as animation
 import control
 import cvxpy as cp
 from math import sin as s, cos as c, atan2
+import csv
 
 import matplotlib
 matplotlib.rcParams['animation.ffmpeg_path'] = '/usr/bin/ffmpeg'
@@ -58,8 +59,8 @@ def plot_results():
 def animated_plot2d():
     fig = plt.figure()
     ax = plt.axes()
-    ax.set_xlim(-1., 6.)
-    ax.set_ylim(-1., 6.)
+    ax.set_xlim(-10., 60.)
+    ax.set_ylim(-10., 60.)
 
     writer = animation.writers['ffmpeg']
     writer(fps=15, metadata=dict(artist='Me'), bitrate=1800)
@@ -80,12 +81,11 @@ def animated_plot2d():
     plt.xlabel('X position (m)')
     plt.ylabel('Y position (m)')
     line_ani = animation.FuncAnimation(fig, update, sim_ctr, interval=5, repeat=True)
-    # line_ani.save('/home/tyler/Videos/quadcopter_mpc_2d.mp4')
     plt.show()
 
 
-def animated_plot3d():
-    # Create the figure and 3D axes
+def animated_plot3d(x_pos, y_pos, z_pos, spline_x_data, spline_y_data, spline_z_data,
+                    trajectory_name, eps_abs, N):
     fig = plt.figure()
     ax = fig.add_subplot(111, projection='3d')
     ax.set_xlim(-1., 6.)
@@ -97,8 +97,8 @@ def animated_plot3d():
 
     # Initialize plot elements
     quad_pos, = ax.plot([], [], [], 'bX', label="Quadcopter", markersize=10)  # Drone marker
-    trajectory, = ax.plot([], [], [], 'r-', label="Trajectory", linewidth=2)  # Drone trajectory
-    waypoints, = ax.plot(spline_x_data, spline_y_data, spline_z_data, 'g--', label="Waypoints")
+    trajectory_line, = ax.plot([], [], [], 'r-', label="Trajectory", linewidth=2)  # Drone trajectory
+    waypoints_line, = ax.plot(spline_x_data, spline_y_data, spline_z_data, 'g--', label="Waypoints")
 
     # Update function for animation
     def update(ii):
@@ -108,17 +108,16 @@ def animated_plot3d():
             quad_pos.set_3d_properties([z_pos[ii]])
 
             # Update trajectory up to the current frame
-            trajectory.set_data(x_pos[:ii + 1], y_pos[:ii + 1])
-            trajectory.set_3d_properties(z_pos[:ii + 1])
+            trajectory_line.set_data(x_pos[:ii + 1], y_pos[:ii + 1])
+            trajectory_line.set_3d_properties(z_pos[:ii + 1])
 
-        return quad_pos, trajectory, waypoints
+        return quad_pos, trajectory_line, waypoints_line
 
-    # Number of frames equals the number of simulation steps
     line_ani = animation.FuncAnimation(fig, update, frames=len(x_pos), interval=40, repeat=False)
-    line_ani.save('/home/mad29/Videos/quadcopter_mpc_3d.gif')
-    # Add legend and show the plot
-    ax.legend()
-    plt.show()
+    filename = f"/home/mad29/projects/nasoq/6DOF_Quadcopter_MPC/gif/{trajectory_name}_eps{eps_abs:.0e}_N{N}.gif"
+    line_ani.save(filename, writer='imagemagick')
+    plt.close(fig)
+
 
 
 def smooth_trajectory(data, window_size=5):
@@ -157,19 +156,19 @@ class SplineGenerator:
     def cubic_spline(y0, y1, y2, y3, delt_mu=0.001):
         mu = 0.
         points = []
-        prev_x, prev_y, prev_z = 0., 0., 0.
+        prev_x, prev_y, prev_z = y1[0], y1[1], y1[2]  # Start from y1
         while mu <= 1.:
             mu2 = mu * mu
             a0 = y3 - y2 - y0 + y1
             a1 = y0 - y1 - a0
             a2 = y2 - y0
             a3 = y1
-            mu += delt_mu
             point = a0 * mu * mu2 + a1 * mu2 + a2 * mu + a3
             slope = atan2(point[1] - prev_y, point[0] - prev_x)
             point = np.append(point, slope)
             points.append(point)
             prev_x, prev_y, prev_z = point[0], point[1], point[2]
+            mu += delt_mu
 
         return points
 
@@ -222,10 +221,10 @@ class Quadcopter:
     def B(self):
         # Control matrix
         B = np.zeros((12, 4))
-        B[3, 1] = 1/self.Ix
-        B[4, 2] = 1/self.Iy
-        B[5, 3] = 1/self.Iz
-        B[8, 0] = 1/self.m
+        B[3, 1] = 1 / self.Ix
+        B[4, 2] = 1 / self.Iy
+        B[5, 3] = 1 / self.Iz
+        B[8, 0] = 1 / self.m
         return B
 
     @property
@@ -244,7 +243,7 @@ class Quadcopter:
         Q[8, 8] = 16.  # z velocity
         Q[9, 9] = 10.  # x position
         Q[10, 10] = 10.  # y position
-        Q[11, 11] = 23.  # z position (smaller than x and y)
+        Q[11, 11] = 23.  # z position
         Q[0, 0] = 20.  # roll angle
         Q[1, 1] = 20.  # pitch angle
         Q[2, 2] = 20.  # yaw angle
@@ -270,7 +269,7 @@ class Quadcopter:
         for t in range(N):
             cost += cp.quad_form(rx - x[:, t], self.Q) + cp.quad_form(u[:, t], self.R)  # Linear Quadratic cost
             constr += [xmin <= x[:, t], x[:, t] <= xmax]  # State constraints
-            constr += [x[:, t + 1] == self.A_zoh * x[:, t] + self.B_zoh * u[:, t]]
+            constr += [x[:, t + 1] == self.A_zoh @ x[:, t] + self.B_zoh @ u[:, t]]
 
         cost += cp.quad_form(x[:, N] - rx, self.Q)  # End of trajectory error cost
         problem = cp.Problem(cp.Minimize(cost), constr)
@@ -284,12 +283,12 @@ class Quadcopter:
         roll_ddot = ((self.Iy - self.Iz) / self.Ix) * (self.pitch_dot * self.yaw_dot) + tx / self.Ix
         pitch_ddot = ((self.Iz - self.Ix) / self.Iy) * (self.roll_dot * self.yaw_dot) + ty / self.Iy
         yaw_ddot = ((self.Ix - self.Iy) / self.Iz) * (self.roll_dot * self.pitch_dot) + tz / self.Iz
-        x_ddot = -(ft/self.m) * (s(self.roll) * s(self.yaw) + c(self.roll)*c(self.yaw) * s(self.pitch))
-        y_ddot = -(ft/self.m) * (c(self.roll) * s(self.yaw) * s(self.pitch) - c(self.yaw) * s(self.roll))
-        z_ddot = -1*(self.g - (ft/self.m) * (c(self.roll) * c(self.pitch)))
+        x_ddot = -(ft / self.m) * (s(self.roll) * s(self.yaw) + c(self.roll) * c(self.yaw) * s(self.pitch))
+        y_ddot = -(ft / self.m) * (c(self.roll) * s(self.yaw) * s(self.pitch) - c(self.yaw) * s(self.roll))
+        z_ddot = -1 * (self.g - (ft / self.m) * (c(self.roll) * c(self.pitch)))
 
-        self.roll_dot += roll_ddot*DT
-        self.roll += self.roll_dot*DT
+        self.roll_dot += roll_ddot * DT
+        self.roll += self.roll_dot * DT
         self.pitch_dot += pitch_ddot * DT
         self.pitch += self.pitch_dot * DT
         self.yaw_dot += yaw_ddot * DT
@@ -318,221 +317,251 @@ class Quadcopter:
         return False
 
     def __call__(self, ft=0., tx=0., ty=0., tz=0.):
-        hover = self.m*9.8
-        self.update_states(hover+ft, tx, ty, tz)
+        hover = self.m * 9.8
+        self.update_states(hover + ft, tx, ty, tz)
 
 
 if __name__ == "__main__":
-    # Simulation and solver time step (lower is more accurate, but takes more time. Shouldn't go higher than .025)
+    # Simulation and solver time step
     DT = .1
 
-    # Defined desired waypoints to track
-    zigzag_altitude_variation = np.array([
-        [0., 0., 5.],
-        [1., 2., 6.],
-        [2., 0., 4.],
-        [3., 2., 7.],
-        [4., 0., 6.]
-    ])
+    varied_trajectories = {
+        "figure_8": np.array([
+            [0., 0., 5.],
+            [1., 1., 5.5],
+            [2., 0., 6.],
+            [1., -1., 5.5],
+            [0., 0., 5.],
+            [-1., 1., 4.5],
+            [-2., 0., 4.],
+            [-1., -1., 4.5],
+            [0., 0., 5.]
+        ]),
+        "zigzag": np.array([
+            [0., 0., 5.],
+            [1., 2., 6.],
+            [2., 0., 4.],
+            [3., 2., 7.],
+            [4., 0., 6.]
+        ]),
+        "spiral": np.array([
+            [0., 0., 5.],
+            [1., 1., 6.],
+            [2., 0., 7.],
+            [1., -1., 8.],
+            [3., 1., 9.]
+        ]),
+        "wave": np.array([
+            [0., 0., 5.],
+            [1., 1., 6.],
+            [2., -1., 5.],
+            [3., 1., 7.],
+            [4., -1., 6.],
+            [5., 1., 8.]
+        ]),
+        "circle": np.array([
+            [0., 1., 5.],
+            [1., 0., 6.],
+            [0., -1., 7.],
+            [-1., 0., 8.],
+            [0., 1., 9.]
+        ]),
+        "custom": np.array([
+            [0., 0., 5.],
+            [1., 2., 6.],
+            [2., 4.5, 4.],
+            [3., 3., 7.]
+        ])
+    }
 
-    straight_gradual_climb = np.array([
-        [0., 0., 5.],
-        [1., 1., 6.],
-        [2., 2., 7.],
-        [3., 3., 8.],
-        [4., 4., 9.]
-    ])
+    accuracy_thresholds = [1e-1, 1e-2, 1e-3, 1e-4]
+    horizons = [10, 15, 50]
 
-    circular_const_altitude = np.array([
-        [0., 0., 5.],
-        [1., 1., 5.],
-        [2., 0., 5.],
-        [1., -1., 5.],
-        [0., 0., 5.]
-    ])
+    total_experiments = len(accuracy_thresholds) * len(horizons) * len(varied_trajectories)
+    experiment_counter = 1
 
-    spiral_upwards = np.array([
-        [0., 0., 5.],
-        [1., 1., 6.],
-        [2., 0., 7.],
-        [1., -1., 8.],
-        [4., 2., 9.]
-    ])
+    with open("results_new.csv", "w", newline="") as csvfile:
+        writer = csv.writer(csvfile)
+        writer.writerow([
+            "trajectory_code", "eps_abs", "horizon",
+            "RMSE", "MAE", "Max Error", "Integrated Error",
+            "Roll Rate RMSE", "Pitch Rate RMSE", "Yaw Rate RMSE",
+            "Integrated Control Effort", "Goal Reached",
+            "Average Iterations", "Total Iterations"
+        ])
 
-    wave_like = np.array([
-        [0., 0., 5.],
-        [1., 1., 6.],
-        [2., 0., 5.],
-        [3., -1., 4.],
-        [4., 0., 6.],
-        [5., 1., 7.]
-    ])
+    for eps_abs in accuracy_thresholds:
+        for N in horizons:
+            for trajectory_name, waypoints in varied_trajectories.items():
+                print(f"[{experiment_counter}/{total_experiments}] Running experiment with trajectory '{trajectory_name}', eps_abs={eps_abs}, N={N}")
+                # Initialize variables for plotting and data storage
+                x_pos = []
+                y_pos = []
+                z_pos = []
+                x_vel = []
+                y_vel = []
+                z_vel = []
+                roll = []
+                pitch = []
+                yaw = []
+                roll_rate = []
+                pitch_rate = []
+                yaw_rate = []
+                ft_hist = []
+                tx_hist = []
+                ty_hist = []
+                tz_hist = []
+                ref_x_hist = []
+                ref_y_hist = []
+                ref_z_hist = []
+                time = []
+                iteration_counts = []
 
-    square_altitude_variation = np.array([
-        [0., 0., 5.],
-        [1., 0., 6.],
-        [1., 1., 7.],
-        [0., 1., 6.],
-        [2., 2., 5.]
-    ])
+                # Create intermediate trajectory points in between waypoints
+                spline_gen = SplineGenerator()
+                spline_data = spline_gen.create_splines(waypoints)
 
-    customized_trajectory = np.array([
-        [0., 0., 5.],
-        [1., 2., 6.],
-        [2., 4.5, 4.],
-        [3., 3., 7.]
-    ])
+                # Extract x, y, z components of the reference trajectory
+                spline_x_data = spline_gen.spline_data[:, 0]
+                spline_y_data = spline_gen.spline_data[:, 1]
+                spline_z_data = spline_gen.spline_data[:, 2]
+                spline_a_data = spline_gen.spline_data[:, 3]
 
-    waypoints = spiral_upwards
+                waypt_thresh = .25
 
-    # Create intermediate trajectory points in between waypoints
-    spline_gen = SplineGenerator()
-    # Create intermediate trajectory points in between waypoints
-    spline_data = spline_gen.create_splines(waypoints)
+                INF = np.inf
+                xmin = np.array([-0.2, -0.2, -2 * np.pi, -.25, -.25, -.25, -INF, -INF, -INF, -INF, -INF, -INF])
+                xmax = np.array([0.2, 0.2, 2 * np.pi, .25, .25, .25, INF, INF, INF, INF, INF, INF])
 
-    # Extract x, y, z components of the reference trajectory
-    spline_x_data = spline_gen.spline_data[:, 0]
-    spline_y_data = spline_gen.spline_data[:, 1]
-    # spline_z_data = smooth_trajectory(spline_gen.spline_data[:, 2])
-    spline_z_data = spline_gen.spline_data[:, 2]
-    spline_a_data = spline_gen.spline_data[:, 3]
+                # Initial quadcopter states
+                init_dict = {'roll': 0., 'pitch': 0., 'yaw': 0., 'roll_dot': 0., 'pitch_dot': 0., 'yaw_dot': 0.,
+                             'x_dot': 0.,
+                             'y_dot': 0., 'z_dot': 0., 'x': waypoints[0][0], 'y': waypoints[0][1], 'z': waypoints[0][2]}
+                quad = Quadcopter(**init_dict)
+                quad.zoh()
 
-    waypt_thresh = .25
+                # Initial solver states (copy of quadcopter states)
+                x0 = np.array([init_dict['roll'], init_dict['pitch'], init_dict['yaw'], init_dict['roll_dot'],
+                               init_dict['pitch_dot'], init_dict['yaw_dot'], init_dict['x_dot'], init_dict['y_dot'],
+                               init_dict['z_dot'], init_dict['x'], init_dict['y'], init_dict['z']])
 
-    INF = np.inf
-    xmin = np.array([-0.2, -0.2, -2*np.pi, -.25, -.25, -.25,  -INF,  -INF,  -INF, -INF, -INF, -INF])
-    xmax = np.array([0.2,  0.2,   2*np.pi,  .25, .25,  .25,   INF,   INF,   INF,   INF,  INF, INF])
+                # Desired states to track
+                des_states = {'roll': 0., 'pitch': 0., 'yaw': 0., 'roll_dot': 0., 'pitch_dot': 0., 'yaw_dot': 0.,
+                              'x_dot': 0.,
+                              'y_dot': 0., 'z_dot': 0., 'x': waypoints[-1][0], 'y': waypoints[-1][1],
+                              'z': waypoints[-1][2]}
 
-    # Initial quadcopter states
-    init_dict = {'roll': 0., 'pitch': 0., 'yaw': 0., 'roll_dot': 0., 'pitch_dot': 0., 'yaw_dot': 0., 'x_dot': 0.,
-                 'y_dot': 0., 'z_dot': 0., 'x': 0., 'y': 0., 'z': 5.}
-    quad = Quadcopter(**init_dict)
-    quad.zoh()
+                [nx, nu] = quad.B.shape
 
-    # Initial solver states (copy of quadcopter states)
-    x0 = np.array([init_dict['roll'], init_dict['pitch'], init_dict['yaw'], init_dict['roll_dot'],
-                   init_dict['pitch_dot'], init_dict['yaw_dot'], init_dict['x_dot'], init_dict['y_dot'],
-                   init_dict['x_dot'], init_dict['x'], init_dict['y'], init_dict['z']])
+                # Convex optimization solver variables
+                x = cp.Variable((nx, N + 1))
+                u = cp.Variable((nu, N))
+                x_init = cp.Parameter(nx)
 
-    # Desired states to track
-    des_states = {'roll': 0., 'pitch': 0., 'yaw': 0., 'roll_dot': 0., 'pitch_dot': 0., 'yaw_dot': 0., 'x_dot': 0.,
-                  'y_dot': 0., 'z_dot': 0., 'x': waypoints[0][0], 'y': waypoints[0][1], 'z': 5.}
+                nsim = 500  # Number of simulation time steps
 
-    [nx, nu] = quad.B.shape
-    N = 50  # MPC Horizon length
+                idx_incr = 60  # Amount of 'lookahead' for trajectory follower
+                idx = idx_incr  # Index for current spline point
 
-    # Convex optimization solver variables
-    x = cp.Variable((nx, N+1))
-    u = cp.Variable((nu, N))
-    x_init = cp.Parameter(nx)
+                # Run simulation 'nsim' times
+                sim_ctr = 0
+                goal_found = False
+                for i in range(1, nsim + 1):
+                    if idx >= len(spline_x_data):
+                        idx = len(spline_x_data) - 1
 
-    nsim = 250  # Number of simulation time steps
+                    ref_x = spline_x_data[idx]
+                    ref_y = spline_y_data[idx]
+                    ref_z = spline_z_data[idx]
+                    ref_a = spline_a_data[idx]
 
-    x_pos = []
-    y_pos = []
-    z_pos = []
-    x_vel = []
-    y_vel = []
-    z_vel = []
-    roll = []
-    pitch = []
-    yaw = []
-    roll_rate = []
-    pitch_rate = []
-    yaw_rate = []
-    ft_hist = []
-    tx_hist = []
-    ty_hist = []
-    tz_hist = []
-    ref_x_hist = []
-    ref_y_hist = []
-    time = []
+                    # If quadcopter gets close enough to current goal, move goal along the spline trajectory
+                    if quad.move_ref(np.array([ref_x, ref_y])):
+                        idx += idx_incr
 
-    idx_incr = 60  # Amount of 'lookahead' for trajectory follower
-    idx = idx_incr  # Index for current spline point
+                    # Update reference states
+                    xr = np.array([des_states['roll'], des_states['pitch'], des_states['yaw'], des_states['roll_dot'],
+                                   des_states['pitch_dot'], des_states['yaw_dot'], des_states['x_dot'],
+                                   des_states['y_dot'],
+                                   des_states['z_dot'], ref_x, ref_y, ref_z])
 
-    # Run simulation 'nsim' times
-    sim_ctr = 0
-    goal_found = False
-    for i in range(1, nsim + 1):
-        ref_x = spline_x_data[idx]
-        ref_y = spline_y_data[idx]
-        ref_z = spline_z_data[idx]
-        ref_a = spline_a_data[idx]
+                    # Run optimization for N horizons
+                    prob = quad.run_mpc(xr)
 
-        # If quadcopter gets close enough to current goal, move goal along the spline trajectory
-        if quad.move_ref(np.array([ref_x, ref_y])):
-            idx += idx_incr
+                    # Solve convex optimization problem
+                    x_init.value = x0
+                    prob.solve(solver=cp.OSQP, warm_start=True, eps_abs=eps_abs)
+                    iteration_counts.append(prob.solver_stats.num_iters)
+                    x0 = quad.A_zoh @ x0 + quad.B_zoh @ u[:, 0].value
 
-        # If spline index tries to go past last waypoint
-        if idx >= len(spline_x_data):
-            idx = len(spline_x_data) - 1
+                    # Send only first calculated command to quadcopter, then run optimization again
+                    quad(u[0, 0].value, u[1, 0].value, u[2, 0].value, u[3, 0].value)
 
-        # Update reference states
-        xr = np.array([des_states['roll'], des_states['pitch'], des_states['yaw'], des_states['roll_dot'],
-                       des_states['pitch_dot'], des_states['yaw_dot'], des_states['x_dot'], des_states['y_dot'],
-                       des_states['x_dot'], ref_x, ref_y, ref_z])
+                    time.append(i * DT)
+                    x_pos.append(quad.x)
+                    y_pos.append(quad.y)
+                    z_pos.append(quad.z)
+                    x_vel.append(quad.x_dot)
+                    y_vel.append(quad.y_dot)
+                    z_vel.append(quad.z_dot)
+                    roll.append(quad.roll)
+                    pitch.append(quad.pitch)
+                    yaw.append(quad.yaw)
+                    roll_rate.append(quad.roll_dot)
+                    pitch_rate.append(quad.pitch_dot)
+                    yaw_rate.append(quad.yaw_dot)
+                    ft_hist.append(98. + u[0, 0].value)
+                    tx_hist.append(u[1, 0].value)
+                    ty_hist.append(u[2, 0].value)
+                    tz_hist.append(u[3, 0].value)
+                    ref_x_hist.append(ref_x)
+                    ref_y_hist.append(ref_y)
+                    ref_z_hist.append(ref_z)
 
-        # Run optimization for N horizons
-        prob = quad.run_mpc(xr)
+                    sim_ctr += 1
 
-        # Solve convex optimization problem
-        x_init.value = x0
-        prob.solve(solver=cp.OSQP, warm_start=True, eps_abs=1e-4)
-        x0 = quad.A_zoh.dot(x0) + quad.B_zoh.dot(u[:, 0].value)
+                    if idx >= len(spline_x_data) - 1 and quad.done(np.array([waypoints[-1][0], waypoints[-1][1]])):
+                        goal_found = True
+                        break
 
-        # Send only first calculated command to quadcopter, then run optimization again
-        quad(u[0, 0].value, u[1, 0].value, u[2, 0].value, u[3, 0].value)
+                errors = np.sqrt((np.array(x_pos) - np.array(ref_x_hist)) ** 2 +
+                                 (np.array(y_pos) - np.array(ref_y_hist)) ** 2 +
+                                 (np.array(z_pos) - np.array(ref_z_hist)) ** 2)
 
-        time.append(i*DT)
-        x_pos.append(quad.x)
-        y_pos.append(quad.y)
-        z_pos.append(quad.z)
-        x_vel.append(quad.x_dot)
-        y_vel.append(quad.y_dot)
-        z_vel.append(quad.z_dot)
-        roll.append(quad.roll)
-        pitch.append(quad.pitch)
-        yaw.append(quad.yaw)
-        roll_rate.append(quad.roll_dot)
-        pitch_rate.append(quad.pitch_dot)
-        yaw_rate.append(quad.yaw_dot)
-        ft_hist.append(98.+u[0, 0].value)
-        tx_hist.append(u[1, 0].value)
-        ty_hist.append(u[2, 0].value)
-        tz_hist.append(u[3, 0].value)
-        ref_x_hist.append(ref_x)
-        ref_y_hist.append(ref_y)
+                rmse = np.sqrt(np.mean(errors ** 2))
+                mae = np.mean(errors)
+                max_error = np.max(errors)
+                integrated_error = np.sum(errors)
 
-        sim_ctr += 1
+                roll_rate_error = np.array(roll_rate) - des_states['roll_dot']
+                pitch_rate_error = np.array(pitch_rate) - des_states['pitch_dot']
+                yaw_rate_error = np.array(yaw_rate) - des_states['yaw_dot']
+                roll_rate_rmse = np.sqrt(np.mean(roll_rate_error ** 2))
+                pitch_rate_rmse = np.sqrt(np.mean(pitch_rate_error ** 2))
+                yaw_rate_rmse = np.sqrt(np.mean(yaw_rate_error ** 2))
 
-        if quad.done(np.array([waypoints[-1][0], waypoints[-1][1]])):
-            print('GOAL REACHED')
-            goal_found = True
+                control_effort = np.sum(np.array(ft_hist) ** 2) + np.sum(np.array(tx_hist) ** 2) + \
+                                 np.sum(np.array(ty_hist) ** 2) + np.sum(np.array(tz_hist) ** 2)
 
-            # Compute errors
-            errors = np.sqrt((np.array(x_pos) - np.array(ref_x_hist)) ** 2 +
-                             (np.array(y_pos) - np.array(ref_y_hist)) ** 2 +
-                             (np.array(z_pos) - des_states['z']) ** 2)
+                # Compute average and total number of iterations
+                average_iterations = sum(iteration_counts) / len(iteration_counts)
+                total_iterations = sum(iteration_counts)
 
-            # Compute error metrics
-            rmse = np.sqrt(np.mean(errors ** 2))
-            mae = np.mean(errors)
-            max_error = np.max(errors)
-            integrated_error = np.sum(errors)
+                with open("results_new.csv", "a", newline="") as csvfile:
+                    writer = csv.writer(csvfile)
+                    writer.writerow([
+                        trajectory_name, eps_abs, N,
+                        rmse, mae, max_error, integrated_error,
+                        roll_rate_rmse, pitch_rate_rmse, yaw_rate_rmse,
+                        control_effort, goal_found,
+                        average_iterations, total_iterations
+                    ])
 
-            # Print error metrics
-            print(f"RMSE: {rmse:.3f}")
-            print(f"MAE: {mae:.3f}")
-            print(f"Max Error: {max_error:.3f}")
-            print(f"Integrated Error: {integrated_error:.3f}")
+                animated_plot3d(x_pos, y_pos, z_pos, spline_x_data, spline_y_data, spline_z_data,
+                                trajectory_name, eps_abs, N)
 
-            plot_results()
-            animated_plot2d()
-            animated_plot3d()
-            break
+                experiment_counter += 1
 
-    if not goal_found:
-        plot_results()
-        animated_plot2d()
-        animated_plot3d()
+                # if eps_abs == 1e-4 and N == 50 and trajectory_name == "spiral":
+                #     plot_results()
+                #     animated_plot3d()
