@@ -41,7 +41,7 @@ def solve_prec(x_in, L, U, perm_r, perm_c):
     return x_orig
 
 class NasoqConfig:
-    def __init__(self, max_iter=100, tol=1e-6, verbose=False, diag_perturb=1e-8, fill_factor=10,
+    def __init__(self, max_iter=1000, tol=1e-6, verbose=False, diag_perturb=1e-8, fill_factor=10,
                  sparsification_threshold=1e-2, liner_solve_max_iter=10, gmres_restart=4):
         self.max_iter = max_iter
         self.tol = tol
@@ -230,7 +230,7 @@ class NasoqCG(Nasoq):
         U_sp = remove_below_threshold(factors.U, self.config.sparsifaction_threshold)
         M_x_my = lambda x: solve_prec(x, L_sp, U_sp, factors.perm_r, factors.perm_c)
         M_my = ss.LinearOperator((KKT.shape[0], KKT.shape[1]), M_x_my)
-        x, ret_val = ss.cg(KKT.tocsr(), b, tol=self.config.tol, maxiter=self.config.linear_solve_max_iter, M=M_my)
+        x, ret_val = ss.cg(KKT.tocsr(), b, rtol=self.config.tol, maxiter=self.config.linear_solve_max_iter, M=M_my)
         elapsed_time = time.time() - start_time
         self.stats['Linear Solver Time (sec)'] += elapsed_time
         self.stats['Memory Usage (bytes)'] = np.max([self.stats['Memory Usage (bytes)'], L_sp.nnz * 8 ])
@@ -245,7 +245,7 @@ class NasoqCGDiagonal(Nasoq):
     def get_descent(self, KKT, b):
         KKT = KKT + sp.diags(np.ones(KKT.shape[0]) * self.config.diag_perturb, 0)
         start_time = time.time()
-        x, max_iters = ss.cg(KKT, b, tol=self.config.tol, maxiter=self.config.linear_solve_max_iter)
+        x, max_iters = ss.cg(KKT, b, rtol=self.config.tol, maxiter=self.config.linear_solve_max_iter)
         elapsed_time = time.time() - start_time
         self.stats['Linear Solver Time (sec)'] += elapsed_time
         self.stats['Memory Usage (bytes)'] = np.max([self.stats['Memory Usage (bytes)'], KKT.shape[0] * 8])
@@ -264,7 +264,7 @@ class NasoqGMRES(Nasoq):
         U_sp = remove_below_threshold(factors.U, self.config.sparsifaction_threshold)
         M_x_my = lambda x: solve_prec(x, L_sp, U_sp, factors.perm_r, factors.perm_c)
         M_my = ss.LinearOperator((KKT.shape[0], KKT.shape[1]), M_x_my)
-        x, ret_val = ss.gmres(KKT.tocsr(), b, tol=self.config.tol, maxiter=self.config.linear_solve_max_iter, M=M_my)
+        x, ret_val = ss.gmres(KKT.tocsr(), b, rtol=self.config.tol, maxiter=self.config.linear_solve_max_iter, M=M_my)
         elapsed_time = time.time() - start_time
         self.stats['Linear Solver Time (sec)'] += elapsed_time
         self.stats['Memory Usage (bytes)'] = np.max([self.stats['Memory Usage (bytes)'], L_sp.nnz * 8 ])
@@ -279,7 +279,7 @@ class NasoqGMRESDiagonal(Nasoq):
     def get_descent(self, KKT, b):
         KKT = KKT + sp.diags(np.ones(KKT.shape[0]) * self.config.diag_perturb, 0)
         start_time = time.time()
-        x, max_iters = ss.gmres(KKT, b, tol=self.config.tol, maxiter=self.config.linear_solve_max_iter)
+        x, max_iters = ss.gmres(KKT, b, rtol=self.config.tol, maxiter=self.config.linear_solve_max_iter)
         elapsed_time = time.time() - start_time
         self.stats['Linear Solver Time (sec)'] += elapsed_time
         self.stats['Memory Usage (bytes)'] = np.max([self.stats['Memory Usage (bytes)'], KKT.shape[0] * 8])

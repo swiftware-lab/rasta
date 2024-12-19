@@ -75,13 +75,13 @@ def time_osqp_solver(H, q, A, b, C, d, stats):
 
 if __name__ == '__main__':
     # Download yml files from the nasoq website and put them in a directory, dir_name
-    dir_name = '/Users/kazem/Downloads/Mpclib/'
+    dir_name = './data/'
     #dir_name = '/home/kazem/Downloads/Mpclib/'
     # get list of yml files in the directory
     files = [f for f in listdir(dir_name) if isfile(join(dir_name, f)) and f.endswith('.yml')]
-    files = sorted(files, key=lambda x: int(x.split('_')[0].split('test')[1]))
+    #files = sorted(files, key=lambda x: int(x.split('_')[0].split('nasoq')[1]))
     final_log = []
-    files = ['test03_0.yml']
+    files = ['nasoq_problem.yml']
     for file_name in files:
         QP_data = load_smp(join(dir_name, file_name))
         H = QP_data['Quadratic']
