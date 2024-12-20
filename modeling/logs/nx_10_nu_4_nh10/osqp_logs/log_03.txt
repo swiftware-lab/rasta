@@ -1,0 +1,25 @@
+-----------------------------------------------------------------
+           OSQP v0.6.3  -  Operator Splitting QP Solver
+              (c) Bartolomeo Stellato,  Goran Banjac
+        University of Oxford  -  Stanford University 2021
+-----------------------------------------------------------------
+problem:  variables n = 150, constraints m = 260
+          nnz(P) + nnz(A) = 1855
+settings: linear system solver = qdldl,
+          eps_abs = 1.0e-06, eps_rel = 1.0e-03,
+          eps_prim_inf = 1.0e-04, eps_dual_inf = 1.0e-04,
+          rho = 1.00e-01 (adaptive),
+          sigma = 1.00e-06, alpha = 1.60, max_iter = 4000
+          check_termination: on (interval 1),
+          scaling: on, scaled_termination: off
+          warm start: off, polish: off, time_limit: off
+
+iter   objective    pri res    dua res    rho        time
+   1  -2.9061e+05   1.56e-02   9.06e+03   1.00e-01   2.61e-04s
+  11  -4.3254e+05   1.71e-03   1.72e+01   4.21e-03   4.33e-04s
+
+status:               solved
+number of iterations: 11
+optimal objective:    -432535.8653
+run time:             4.41e-04s
+optimal rho estimate: 1.19e-03
