@@ -2,13 +2,12 @@ import numpy as np
 from pathlib import Path
 import csv
 
-
-# Geometry helpers (2D)
+# rotation matrix 2D -> 2x2
 def rot2(theta):
     c, s = np.cos(theta), np.sin(theta)
     return np.array([[c, -s],
                      [s,  c]], dtype=np.float64)
-
+#
 def cross2(a, b):
     return a[0]*b[1] - a[1]*b[0]
 
@@ -168,6 +167,7 @@ def generate_scene(name, segments, out_dir, *,
     rng = np.random.default_rng(noise_seed)
 
     for i in range(F):
+
         r_true = cast_scan(poses_frames[i], segments, angles, max_range)
         r_noisy = apply_noise(r_true, rng, max_range)
         ranges_true[i] = r_true
@@ -190,12 +190,13 @@ def main():
     out_dir.mkdir(parents=True, exist_ok=True)
 
     # 3 scenes (each -> 3 files)
-    generate_scene("linear_wall_1", scene_corner_90(), out_dir, noise_seed=0)
-    generate_scene("semicircle_1", scene_semicircle(radius=6.0, n_segments=80), out_dir, noise_seed=1)
-    generate_scene("random_wall_1", scene_irregular(seed=13), out_dir, noise_seed=2)
+    generate_scene("linear_wall_1", scene_corner_90(), out_dir, noise_seed=4598)
+    generate_scene("semicircle_1", scene_semicircle(radius=6.0, n_segments=80), out_dir, noise_seed=1102)
+    generate_scene("random_wall_1", scene_irregular(seed=13), out_dir, noise_seed=2479)
 
-    generate_scene("linear_wall_2", scene_corner_90(), out_dir, noise_seed=0)
-    generate_scene("semicircle_2", scene_semicircle(radius=6.0, n_segments=80), out_dir, noise_seed=1)
-    generate_scene("random_wall_2", scene_irregular(seed=13), out_dir, noise_seed=2)
+    generate_scene("linear_wall_2", scene_corner_90(), out_dir, noise_seed=7850)
+    generate_scene("semicircle_2", scene_semicircle(radius=6.0, n_segments=80), out_dir, noise_seed=4356)
+    generate_scene("random_wall_2", scene_irregular(seed=13), out_dir, noise_seed=6693)
+
 if __name__ == "__main__":
     main()
