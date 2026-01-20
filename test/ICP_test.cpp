@@ -7,11 +7,28 @@
 #include <vector>
 #include <string>
 
-#include "ICP_test.h"
+#include "ICP_helper.h"
 #include "ICP.h"
 
 #include <filesystem>
 #include <iostream>
+
+
+TEST(Manually_Input, Construction) {
+    std::vector<double> PC_x = {1.0, 2.0, 5.0, 6.0};
+    std::vector<double> PC_y = {999.9, 2.5, 2.0, 12.0};
+
+    PointArray PC = manual(PC_x, PC_y);
+
+    assert(PC.x.size() == 4);
+    assert(PC.y.size() == 4);
+
+    for (int i = 0; i < PC.x.size(); i++) {
+        printf("PC pair, PC.x: %f PC.y:%f\n",PC.x[i], PC.y[i]);
+    }
+}
+
+
 
 TEST(ReadFromCSV, DebugPath) {
     std::cout << "CWD = " << std::filesystem::current_path() << "\n";
@@ -35,15 +52,15 @@ TEST(Are_2_csv_diff, CSV_Read) {
     int size_P3 = get_point_array_size(P3);
     int size_Q3 = get_point_array_size(Q3);
 
-    printf("Size for P1 = %d, Size for Q1 = %d\n", size_P1, size_Q1);
+    //printf("Size for P1 = %d, Size for Q1 = %d\n", size_P1, size_Q1);
     if (size_P1 != size_Q1) {
         FAIL() << "two PCs not have the same length";
     }
-    printf("Size for P2 = %d, Size for Q2 = %d\n", size_P2, size_Q2);
+    //printf("Size for P2 = %d, Size for Q2 = %d\n", size_P2, size_Q2);
     if (size_P2 != size_Q2) {
         FAIL() << "two PCs not have the same length";
     }
-    printf("Size for P3 = %d, Size for Q3 = %d\n", size_P3, size_Q3);
+    //printf("Size for P3 = %d, Size for Q3 = %d\n", size_P3, size_Q3);
     if (size_P3 != size_Q3) {
         FAIL() << "two PCs not have the same length";
     }

@@ -74,7 +74,10 @@ add_executable(cps_compiler
         include/benchmark.h
         include/ICP.h
         src/ICP.cpp
-        benchmark.cpp)
+        benchmark.cpp
+        src/ICP_helper.cpp
+        include/ICP_helper.h
+)
 target_link_libraries(cps_compiler
         benchmark::benchmark
 )
