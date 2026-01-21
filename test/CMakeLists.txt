@@ -13,6 +13,7 @@ add_executable(ICP_test
 
 target_link_libraries(ICP_test
         GTest::gmock_main
+        Eigen3::Eigen
 )
 
 target_include_directories(ICP_test

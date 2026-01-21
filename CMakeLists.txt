@@ -16,6 +16,7 @@ set(PROFILING_WITH_LIKWID OFF CACHE BOOL "LIKWID is needed")
 
 project(cps_compiler C CXX)
 set(CMAKE_MODULE_PATH "${CMAKE_MODULE_PATH};${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+find_package(Eigen3 REQUIRED)
 
 
 
@@ -80,6 +81,7 @@ add_executable(cps_compiler
 )
 target_link_libraries(cps_compiler
         benchmark::benchmark
+        Eigen3::Eigen
 )
 
 

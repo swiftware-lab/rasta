@@ -9,7 +9,10 @@
 #include <fstream>
 #include <stdexcept>
 #include <sstream>
+#include <cmath>
 #include "gtest/gtest.h" // assert
+
+using Matrix2 = std::array<std::array<double, 2>, 2>;
 
 PointArray manual(const std::vector<double>& PC_x, const std::vector<double>& PC_y) {
     PointArray points;
@@ -75,4 +78,32 @@ void print_point_array(PointArray p) {
                    j, p.x[j], p.y[j]);
         }
     }
+}
+
+// threshold in distance, distance between point and > threshold, return 0, otherwise return 1
+double kernel(double threshold, double dx, double dy) {
+    double norm = std::sqrt(dx * dx + dy * dy);
+    return (norm < threshold) ? 1.0 : 0.0;
+}
+
+
+Matrix2 GEMM2(const Matrix2& A, const Matrix2& B) {
+    Matrix2 C {{
+        {{0.0, 0.0}},
+        {{0.0, 0.0}}
+    }};
+
+    for (int i = 0; i < 2; ++i)
+        for (int j = 0; j < 2; ++j)
+            for (int k = 0; k < 2; ++k)
+                C[i][j] += A[i][k] * B[k][j];
+
+    return C;
+}
+
+std::array<double, 2> GEMV2(const Matrix2& A, const std::array<double, 2>& v) {
+    return {
+        A[0][0] * v[0] + A[0][1] * v[1],
+        A[1][0] * v[0] + A[1][1] * v[1]
+    };
 }
