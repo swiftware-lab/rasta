@@ -254,6 +254,28 @@ TEST(R_T, SVD_Test) {
     printf("t: %f, %f\n", t[0], t[1]);
 }
 
+TEST(Single_Iteration, Genearl_Test) {
+    auto [P, Q] = generate_simple_data();
+
+    std::vector<int> exclude_indices= {};
+
+    auto [center1, shifted_P] = center_data(P,exclude_indices);
+    auto [center2, shifted_Q] = center_data(Q,exclude_indices);
+    std::vector<int> NN = NN_Naive(shifted_P, shifted_Q);
+    auto [cov, exclude] = compute_cross_covariance(shifted_P, shifted_Q, NN, 1000.0);
+    auto[U, S, V_T] = SVD(cov);
+
+    auto[R,t] = R_t(U,V_T,center1,center2);
+
+    PointArray P_corrected = R_t_correction(P, R, t);
+
+    double norm_old = PC_norm(P,Q);
+    double norm_new = PC_norm(P_corrected, Q);
+    printf("Old norm is: %f\n", norm_old);
+    printf("New norm is: %f\n", norm_new);
+
+}
+
 
 
 

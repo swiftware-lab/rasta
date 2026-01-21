@@ -28,5 +28,6 @@ std::pair<Matrix2, std::array<double,2>> R_t(
     const std::array<double, 2>& center_P,
     const std::array<double, 2>& center_Q);
 
+PointArray R_t_correction(const PointArray& P, const Matrix2& R, const std::array<double, 2>& t);
 
 #endif //CPS_COMPILER_ICP_H

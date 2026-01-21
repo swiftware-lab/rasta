@@ -107,3 +107,16 @@ std::array<double, 2> GEMV2(const Matrix2& A, const std::array<double, 2>& v) {
         A[1][0] * v[0] + A[1][1] * v[1]
     };
 }
+
+double PC_norm(const PointArray& P,const PointArray& Q) {
+    double sum_sq = 0.0;
+    const int n = static_cast<int>(P.x.size());
+
+    for (int i = 0; i < n; ++i) {
+        double dx = P.x[i] - Q.x[i];
+        double dy = P.y[i] - Q.y[i];
+        sum_sq += dx * dx + dy * dy;
+    }
+
+    return std::sqrt(sum_sq);
+}

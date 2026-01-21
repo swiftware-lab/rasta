@@ -201,7 +201,31 @@ std::pair<Matrix2, std::array<double,2>> R_t(
     };
 
     return {R, t};
-
 }
+
+PointArray R_t_correction(const PointArray& P, const Matrix2& R, const std::array<double, 2>& t) {
+    PointArray P_out;
+    const int n = P.x.size();
+
+    P_out.x.resize(n);
+    P_out.y.resize(n);
+
+    for (int i = 0; i < n; ++i) {
+        double px = P.x[i];
+        double py = P.y[i];
+
+        // R * p
+        double rx = R[0][0] * px + R[0][1] * py;
+        double ry = R[1][0] * px + R[1][1] * py;
+
+        // + t
+        P_out.x[i] = rx + t[0];
+        P_out.y[i] = ry + t[1];
+    }
+
+    return P_out;
+}
+
+
 
 

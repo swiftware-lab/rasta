@@ -23,7 +23,7 @@ void print_point_array(PointArray p);
 double kernel(double threshold, double dx, double dy);
 Matrix2 GEMM2(const Matrix2& A, const Matrix2& B);
 std::array<double, 2> GEMV2(const Matrix2& A, const std::array<double, 2>& v);
-
+double PC_norm(const PointArray& P,const PointArray& Q);
 
 #endif //CPS_COMPILER_ICP_HELPER_H
 
