@@ -7,15 +7,14 @@
 #include <string>
 #include <fstream>
 #include <stdexcept>
-#include <sstream>
+//#include <sstream>
 #include <limits>
 #include <unordered_set>
 #include <utility>
-#include <stdexcept>
+//#include <stdexcept>
+
 //sudo apt install libeigen3-dev
 #include <Eigen/Dense>
-
-
 
 #include "ICP.h"
 #include "ICP_helper.h"
@@ -23,7 +22,7 @@
 using Matrix2 = std::array<std::array<double, 2>, 2>;
 
 
-// return NN's index as a vector, P->Q
+// return the Nearest Neighbor indexes as a vector, each points in P has only 1 NN in Q
 std::vector<int> NN_Naive(const PointArray& P, const PointArray& Q) {
     int p_size = P.x.size();
     int q_size = Q.x.size();
@@ -107,7 +106,7 @@ std::pair<Matrix2, std::vector<int>> compute_cross_covariance(
 ) {
     if (P.x.size() != P.y.size()) throw std::runtime_error("P x/y size mismatch");
     if (Q.x.size() != Q.y.size()) throw std::runtime_error("Q x/y size mismatch");
-    if (Q.x.size() != P.y.size()) throw std::runtime_error("P/Q x size mismatch");
+    if (Q.x.size() != P.x.size()) throw std::runtime_error("P/Q x size mismatch");
     if (Q.y.size() != P.y.size()) throw std::runtime_error("P/Q y size mismatch");
 
     Matrix2 cov{{ {{0.0,0.0}}, {{0.0,0.0}} }};

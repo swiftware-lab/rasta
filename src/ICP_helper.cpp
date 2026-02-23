@@ -10,7 +10,7 @@
 #include <stdexcept>
 #include <sstream>
 #include <cmath>
-#include "gtest/gtest.h" // assert
+//#include "gtest/gtest.h" // assert
 
 using Matrix2 = std::array<std::array<double, 2>, 2>;
 

@@ -53,18 +53,21 @@ FetchContent_Declare(
         GIT_REPOSITORY https://github.com/google/benchmark.git
         GIT_TAG v1.9.4
 )
+
 # enable BENCHMARK_DOWNLOAD_DEPENDENCIES
 set(BENCHMARK_DOWNLOAD_DEPENDENCIES ON)
+set(BENCHMARK_ENABLE_TESTING OFF CACHE BOOL "" FORCE)
+set(BENCHMARK_ENABLE_GTEST_TESTS OFF CACHE BOOL "" FORCE)
+
 if (PROFILING_ENABLED)
-    # enable PFM
     set(BENCHMARK_ENABLE_LIBPFM ON)
 endif()
 
 FetchContent_MakeAvailable(googlebenchmark)
 
 # enable google test
-set(BENCHMARK_ENABLE_TESTS ON)
-set(BENCHMARK_ENABLE_GTEST_TESTS ON)
+#set(BENCHMARK_ENABLE_TESTS ON)
+#set(BENCHMARK_ENABLE_GTEST_TESTS ON)
 
 
 include_directories(
@@ -72,16 +75,10 @@ include_directories(
 )
 
 add_executable(cps_compiler
-        include/benchmark.h
-        include/ICP.h
-        src/ICP.cpp
         benchmark.cpp
-        src/ICP_helper.cpp
-        include/ICP_helper.h
 )
 target_link_libraries(cps_compiler
         benchmark::benchmark
-        Eigen3::Eigen
 )
 
 

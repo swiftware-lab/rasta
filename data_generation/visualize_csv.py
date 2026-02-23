@@ -38,8 +38,8 @@ def visualize_by_group(data_dir="data"):
 
     for gt_path in gt_files:
         base = os.path.basename(gt_path).replace("_gt.csv", "")
-        n1_path = os.path.join(data_dir, f"{base}_noisy_1.csv")
-        n2_path = os.path.join(data_dir, f"{base}_noisy_2.csv")
+        n1_path = os.path.join(data_dir, f"{base}_Q.csv")
+        n2_path = os.path.join(data_dir, f"{base}_P.csv")
 
         if not os.path.exists(n1_path) or not os.path.exists(n2_path):
             print(f"Skip {base}: missing noisy files")

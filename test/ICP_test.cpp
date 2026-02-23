@@ -22,6 +22,7 @@ namespace constants {
     constexpr double pi = 3.14159265358979323846;
 }
 
+//same data used in: https://nbviewer.org/github/niosus/notebooks/blob/master/icp.ipynb
 std::pair<PointArray, PointArray> generate_simple_data() {
     double angle = constants::pi/ 4.0;
 
@@ -90,18 +91,18 @@ TEST(ReadFromCSV, DebugPath) {
 }
 
 TEST(Are_2_csv_diff, CSV_Read) {
-    PointArray P1 = read_from_csv("../../data/linear_wall_noisy_1.csv");
-    PointArray Q1 = read_from_csv("../../data/linear_wall_noisy_2.csv");
+    PointArray P1 = read_from_csv("../../data/linear_wall_P.csv");
+    PointArray Q1 = read_from_csv("../../data/linear_wall_Q.csv");
     int size_P1 = get_point_array_size(P1);
     int size_Q1 = get_point_array_size(Q1);
 
-    PointArray P2 = read_from_csv("../../data/random_wall_noisy_1.csv");
-    PointArray Q2 = read_from_csv("../../data/random_wall_noisy_2.csv");
+    PointArray P2 = read_from_csv("../../data/random_wall_P.csv");
+    PointArray Q2 = read_from_csv("../../data/random_wall_Q.csv");
     int size_P2 = get_point_array_size(P2);
     int size_Q2 = get_point_array_size(Q2);
 
-    PointArray P3 = read_from_csv("../../data/semicircle_noisy_1.csv");
-    PointArray Q3 = read_from_csv("../../data/semicircle_noisy_2.csv");
+    PointArray P3 = read_from_csv("../../data/semicircle_P.csv");
+    PointArray Q3 = read_from_csv("../../data/semicircle_Q.csv");
     int size_P3 = get_point_array_size(P3);
     int size_Q3 = get_point_array_size(Q3);
 
@@ -134,7 +135,7 @@ TEST(NN_Navie, NN_Test) {
     assert(NN.size() == get_point_array_size(PC1));
     assert(NN.size() == get_point_array_size(PC2));
 
-    printf("NN size is: %lu\n", NN.size());
+    printf("\nNN size is: %lu\n", NN.size());
     printf("NN order is:");
     for (int i : NN) {
         printf("%d ",i);
@@ -142,14 +143,14 @@ TEST(NN_Navie, NN_Test) {
 }
 
 TEST(NN_Navie_on_csv, NN_Test) {
-    PointArray P1 = read_from_csv("../../data/linear_wall_noisy_1.csv");
-    PointArray Q1 = read_from_csv("../../data/linear_wall_noisy_2.csv");
+    PointArray P1 = read_from_csv("../../data/linear_wall_P.csv");
+    PointArray Q1 = read_from_csv("../../data/linear_wall_Q.csv");
     std::vector<int> NN = NN_Naive(P1, Q1);
 
     assert(NN.size() == get_point_array_size(P1));
     assert(NN.size() == get_point_array_size(Q1));
 
-    printf("NN size is: %lu\n", NN.size());
+    printf("\nNN size is: %lu\n", NN.size());
     printf("NN order is:");
     for (int i : NN) {
         printf("%d ",i);
@@ -171,7 +172,7 @@ TEST(Center_move, Center_Test) {
     auto [center1, shifted_PC1] = center_data(PC1,exclude_indices);
     auto [center2, shifted_PC2] = center_data(PC2,exclude_indices);
 
-    printf("center1 is: x=%f, y=%f\n", center1[0], center1[1]);
+    printf("\ncenter1 is: x=%f, y=%f\n", center1[0], center1[1]);
     printf("center2 is: x=%f, y=%f\n", center2[0], center2[1]);
 
     for (int i=0; i<PC1.x.size(); i++) {
@@ -215,7 +216,7 @@ TEST(Cross_Covariance_Matrix, Cross_Covariance_Test) {
 
     auto [cov, exclude] = compute_cross_covariance(shifted_P, shifted_Q, NN, 1000.0);
 
-    printf("cov is:\n");
+    printf("\ncov is:\n");
     for (int i=0; i<2;i++) {
         for (int j=0; j<2;j++) {
             printf("%f ",cov[i][j]);
@@ -234,7 +235,7 @@ TEST(SVD, SVD_Test) {
     std::vector<int> NN = NN_Naive(shifted_P, shifted_Q);
     auto [cov, exclude] = compute_cross_covariance(shifted_P, shifted_Q, NN, 1000.0);
     auto[U, S, V_T] = SVD(cov);
-    printf("S matrix: %f, %f, %f, %f \n", S[0][0], S[0][1], S[1][0], S[1][1]);
+    printf("\nS matrix: %f, %f, %f, %f \n", S[0][0], S[0][1], S[1][0], S[1][1]);
 }
 
 TEST(R_T, SVD_Test) {
@@ -250,7 +251,7 @@ TEST(R_T, SVD_Test) {
 
     auto[R,t] = R_t(U,V_T,center1,center2);
 
-    printf("R: %f, %f, %f, %f\n", R[0][0], R[0][1], R[1][0], R[1][1]);
+    printf("\nR: %f, %f, %f, %f\n", R[0][0], R[0][1], R[1][0], R[1][1]);
     printf("t: %f, %f\n", t[0], t[1]);
 }
 
@@ -262,17 +263,46 @@ TEST(Single_Iteration, Genearl_Test) {
     auto [center1, shifted_P] = center_data(P,exclude_indices);
     auto [center2, shifted_Q] = center_data(Q,exclude_indices);
     std::vector<int> NN = NN_Naive(shifted_P, shifted_Q);
-    auto [cov, exclude] = compute_cross_covariance(shifted_P, shifted_Q, NN, 1000.0);
+    auto [cov, exclude] = compute_cross_covariance(shifted_P, shifted_Q, NN, 100.0);
     auto[U, S, V_T] = SVD(cov);
 
     auto[R,t] = R_t(U,V_T,center1,center2);
 
     PointArray P_corrected = R_t_correction(P, R, t);
 
-    double norm_old = PC_norm(P,Q);
+    double norm_old = PC_norm(shifted_P,shifted_Q);
     double norm_new = PC_norm(P_corrected, Q);
-    printf("Old norm is: %f\n", norm_old);
+    printf("\nOld norm is: %f\n", norm_old);
     printf("New norm is: %f\n", norm_new);
+}
+
+TEST(Iterative, General_Test) {
+    int iteration = 10;
+    auto [P, Q] = generate_simple_data();
+    std::vector<int> exclude_indices= {};
+    std::vector<double> norm= {};
+
+    auto [center2, shifted_Q] = center_data(Q,exclude_indices);
+    auto P_copy = P;
+
+    for (int i=0; i<iteration; i++) {
+        auto [center1, shifted_P] = center_data(P_copy,exclude_indices);
+        std::vector<int> NN = NN_Naive(shifted_P, shifted_Q);
+        if (i==0) {
+            norm.push_back(PC_norm(shifted_P,shifted_Q));
+        }
+        auto [cov, exclude] = compute_cross_covariance(shifted_P, shifted_Q, NN, 100.0);
+        exclude_indices= exclude;
+        auto[U, S, V_T] = SVD(cov);
+        auto[R,t] = R_t(U,V_T,center1,center2);
+        P_copy = R_t_correction(P_copy, R, t);
+        norm.push_back(PC_norm(P_copy, Q));
+    }
+
+    printf("\n");
+    for (int i=0; i<iteration; i++) {
+        printf("Iterative norm is: %.15f\n", norm[i]);
+    }
 
 }
 

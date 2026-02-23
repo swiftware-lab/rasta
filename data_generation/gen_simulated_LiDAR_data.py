@@ -91,6 +91,24 @@ def apply_noise_xy(
     return noisy
 
 
+def apply_R_t(poses, dtheta, tx, ty):
+    c, s = np.cos(dtheta), np.sin(dtheta)
+
+    x = poses[:, 0]
+    y = poses[:, 1]
+
+    # rotate + translate
+    x_new = c * x - s * y + tx
+    y_new = s * x + c * y + ty
+
+    out = poses.copy()
+    out[:, 0] = x_new
+    out[:, 1] = y_new
+    out[:, 2] = poses[:, 2] + dtheta
+
+    return out
+
+
 # ---------- CSV writing ----------
 def save_pose_csv(path: Path, t: np.ndarray, poses: np.ndarray) -> None:
     """
@@ -120,6 +138,9 @@ def generate_group(
         outlier_prob: float,
         outlier_min: float,
         outlier_max: float,
+        rotation: float,
+        translation_x: float,
+        translation_y: float
 ):
     t = np.arange(0.0, T + 1e-12, dt)
     gt = traj_fn(t)
@@ -139,15 +160,16 @@ def generate_group(
         gauss_prob=gauss_prob, gauss_sigma=gauss_sigma,
         outlier_prob=outlier_prob, outlier_min=outlier_min, outlier_max=outlier_max,
     )
+    noisy2 = apply_R_t(noisy2, dtheta=rotation, tx=translation_x, ty=translation_y)
 
     save_pose_csv(out_dir / f"{name}_gt.csv", t, gt)
-    save_pose_csv(out_dir / f"{name}_noisy_1.csv", t, noisy1)
-    save_pose_csv(out_dir / f"{name}_noisy_2.csv", t, noisy2)
+    save_pose_csv(out_dir / f"{name}_Q.csv", t, noisy1)
+    save_pose_csv(out_dir / f"{name}_P.csv", t, noisy2)
 
     print(f"[{name}] wrote 3 files:")
     print(" -", out_dir / f"{name}_gt.csv")
-    print(" -", out_dir / f"{name}_noisy_1.csv")
-    print(" -", out_dir / f"{name}_noisy_2.csv")
+    print(" -", out_dir / f"{name}_Q.csv")
+    print(" -", out_dir / f"{name}_P.csv")
 
 
 def main():
@@ -175,6 +197,7 @@ def main():
         noise_seed_1=4598, noise_seed_2=7850,
         gauss_prob=gauss_prob, gauss_sigma=gauss_sigma,
         outlier_prob=outlier_prob, outlier_min=outlier_min, outlier_max=outlier_max,
+        rotation=np.pi/4, translation_x=1.0, translation_y=1.0
     )
 
     generate_group(
@@ -185,6 +208,7 @@ def main():
         noise_seed_1=1102, noise_seed_2=4356,
         gauss_prob=gauss_prob, gauss_sigma=gauss_sigma,
         outlier_prob=outlier_prob, outlier_min=outlier_min, outlier_max=outlier_max,
+        rotation=np.pi/-4, translation_x=-1.0, translation_y=-1.0
     )
 
     generate_group(
@@ -195,6 +219,7 @@ def main():
         noise_seed_1=2479, noise_seed_2=6693,
         gauss_prob=gauss_prob, gauss_sigma=gauss_sigma,
         outlier_prob=outlier_prob, outlier_min=outlier_min, outlier_max=outlier_max,
+        rotation=np.pi/3, translation_x=1.0, translation_y=-1.0
     )
 
 
