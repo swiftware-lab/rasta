@@ -166,3 +166,6 @@ data/*.csv
 
 # .idea
 .idea/
+
+#result
+results/*.json

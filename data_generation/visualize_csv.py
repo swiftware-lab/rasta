@@ -65,4 +65,5 @@ def visualize_by_group(data_dir="data"):
 
 
 if __name__ == "__main__":
-    visualize_by_group("data")
+    visualize_each_csv("../data")
+    visualize_by_group("../data")

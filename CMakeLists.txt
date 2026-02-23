@@ -16,15 +16,11 @@ set(PROFILING_WITH_LIKWID OFF CACHE BOOL "LIKWID is needed")
 
 project(cps_compiler C CXX)
 set(CMAKE_MODULE_PATH "${CMAKE_MODULE_PATH};${CMAKE_CURRENT_SOURCE_DIR}/cmake")
-find_package(Eigen3 REQUIRED)
-
 
 
 ## Set C++ standard
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-
-
 
 
 # fetch google benchmark
@@ -76,7 +72,11 @@ include_directories(
 
 add_executable(cps_compiler
         benchmark.cpp
+        src/ICP.cpp
+        src/ICP_helper.cpp
 )
+find_package(Eigen3 REQUIRED)
+target_include_directories(cps_compiler PRIVATE /usr/include/eigen3)
 target_link_libraries(cps_compiler
         benchmark::benchmark
 )
