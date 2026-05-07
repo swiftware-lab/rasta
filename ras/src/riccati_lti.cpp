@@ -16,8 +16,8 @@ static const Map<const Matrix<float, NX, NU, RowMajor>> B_map(riccati_B);
 static const Map<const Matrix<float, NU, NX, RowMajor>> K_map(riccati_K);
 static const Map<const Matrix<float, NX, NX, RowMajor>> AmBKt_map(riccati_AmBKt);
 static const Map<const Matrix<float, NU, NU, RowMajor>> Lambda_map(riccati_Lambda);
+static const Map<const Matrix<float, NX, NX, RowMajor>> P_map(riccati_P);
 static const Map<const VecNx> Q_map(riccati_Q_diag);
-static const Map<const VecNx> Qf_map(riccati_Qf_diag);
 static const Map<const VecNu> R_map(riccati_R_diag);
 
 static inline VecNu solve_Quu(const VecNu &rhs) {
@@ -38,7 +38,7 @@ void riccati_lti_solve(
 
     {
         Map<VecNx> pn(pn_ptr);
-        pn = -(Qf_map.array() * Map<const VecNx>(xref + NH * NX).array()).matrix();
+        pn.noalias() = -P_map * Map<const VecNx>(xref + NH * NX);
     }
 
     for (int k = NH - 1; k >= 0; --k) {
