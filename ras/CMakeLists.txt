@@ -16,3 +16,9 @@ add_executable(ras_desktop_bench
     bench/ras_desktop_main.cpp
 )
 target_link_libraries(ras_desktop_bench PRIVATE ras_riccati_active_set)
+
+add_executable(ras_mpc_ablation
+    bench/ras_mpc_ablation_main.cpp
+)
+target_link_libraries(ras_mpc_ablation PRIVATE ras_riccati_active_set)
+target_compile_options(ras_mpc_ablation PRIVATE -O3 -DNDEBUG)

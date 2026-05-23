@@ -51,12 +51,23 @@ typedef struct {
     int max_iter;
     int cg_max_iter;
     float cg_tol;
+    /** 0 = cold working set each solve; 1 = warm-start (see ras_solver_config.h). */
     int warm_start;
     /**
      * Deterministic Schur CG matvec cap (one matvec per iteration).
-     * 0 = use cg_max_iter only; otherwise min(cg_max_iter, max_schur_cg_iters).
+     * 0 = off (use cg_max_iter only); otherwise min(cg_max_iter, max_schur_cg_iters).
      */
     int max_schur_cg_iters;
+    /**
+     * Adaptive Schur CG tolerance across outer AS steps (deterministic).
+     * 0 = off (cg_tol only). 1: loose after an add pivot; otherwise ramp
+     * cg_tol_loose -> cg_tol_tight over cg_tol_ramp_outer_iters outers.
+     */
+    int cg_tol_adaptive;
+    float cg_tol_loose;
+    /** Final CG rtol; 0 means use cg_tol. */
+    float cg_tol_tight;
+    int cg_tol_ramp_outer_iters;
 } RiccatiActiveSetSettings;
 
 typedef struct {
@@ -69,6 +80,14 @@ typedef struct {
     int cg_iters_last;
     /** Set if any face solve in this call hit max_schur_cg_iters before cg_tol. */
     int cg_iter_cap_reached;
+    /** Schur CG rtol used in the last face solve (0 if |W|=0). */
+    float cg_tol_last;
+    /** Sum of Schur CG matvecs over all face solves in this call. */
+    int cg_iters_total;
+    /** Number of face solves with |W| > 0 in this call. */
+    int cg_faces;
+    /** Face solves where max_schur_cg_iters stopped CG before cg_tol. */
+    int cg_cap_faces;
 } RiccatiActiveSetStatus;
 
 void riccati_active_set_solve(
@@ -83,6 +102,9 @@ void riccati_active_set_solve(
 );
 
 void riccati_active_set_default_settings(RiccatiActiveSetSettings *s);
+
+/** Apply optional features from ras_solver_config.h (all off when macros are 0). */
+void riccati_active_set_apply_solver_config(RiccatiActiveSetSettings *s);
 
 /** Save working set and multipliers (for benchmark timing repeats). */
 void riccati_active_set_warm_snapshot(RiccatiActiveSetWorkspace *ws);

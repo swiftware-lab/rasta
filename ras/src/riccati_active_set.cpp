@@ -1,4 +1,5 @@
 #include "riccati_active_set.h"
+#include "ras_solver_config.h"
 #include "riccati_lti.h"
 #include <Eigen/Dense>
 #include <string.h>
@@ -94,6 +95,50 @@ void riccati_active_set_default_settings(RiccatiActiveSetSettings *s) {
     s->cg_tol = 1e-4f;
     s->warm_start = 0;
     s->max_schur_cg_iters = 0;
+    s->cg_tol_adaptive = 0;
+    s->cg_tol_loose = 1e-2f;
+    s->cg_tol_tight = 0.0f;
+    s->cg_tol_ramp_outer_iters = 5;
+}
+
+void riccati_active_set_apply_solver_config(RiccatiActiveSetSettings *s) {
+    s->warm_start = RAS_CFG_WARM_START ? 1 : 0;
+    s->max_schur_cg_iters = RAS_CFG_MAX_SCHUR_CG_ITERS;
+    s->cg_tol_adaptive = RAS_CFG_CG_TOL_ADAPTIVE ? 1 : 0;
+    s->cg_tol_loose = RAS_CFG_CG_TOL_LOOSE;
+    s->cg_tol_tight = RAS_CFG_CG_TOL_TIGHT;
+    s->cg_tol_ramp_outer_iters = RAS_CFG_CG_TOL_RAMP_OUTER_ITERS;
+}
+
+static float schur_cg_tol_tight(const RiccatiActiveSetSettings *settings) {
+    if (settings->cg_tol_tight > 0.0f)
+        return settings->cg_tol_tight;
+    return settings->cg_tol;
+}
+
+static float schur_cg_tol_ramp(const RiccatiActiveSetSettings *settings, int outer_iter) {
+    const float loose = settings->cg_tol_loose;
+    const float tight = schur_cg_tol_tight(settings);
+    const int ramp = settings->cg_tol_ramp_outer_iters;
+    if (ramp <= 0)
+        return tight;
+    float u = (float)outer_iter / (float)ramp;
+    if (u >= 1.0f)
+        return tight;
+    if (u <= 0.0f)
+        return loose;
+    const float log_loose = log10f(loose > 0.0f ? loose : 1e-12f);
+    const float log_tight = log10f(tight > 0.0f ? tight : 1e-12f);
+    return powf(10.0f, log_loose + u * (log_tight - log_loose));
+}
+
+static float schur_cg_tol_eff(const RiccatiActiveSetSettings *settings, int outer_iter,
+                              int loose_after_add) {
+    if (!settings->cg_tol_adaptive)
+        return settings->cg_tol;
+    if (loose_after_add)
+        return settings->cg_tol_loose;
+    return schur_cg_tol_ramp(settings, outer_iter);
 }
 
 static int schur_cg_iter_limit(const RiccatiActiveSetSettings *settings) {
@@ -187,6 +232,12 @@ void riccati_active_set_solve(
     status->converged = 0;
     status->cg_iters_last = 0;
     status->cg_iter_cap_reached = 0;
+    status->cg_tol_last = 0.0f;
+    status->cg_iters_total = 0;
+    status->cg_faces = 0;
+    status->cg_cap_faces = 0;
+
+    int loose_next_face = 0;
 
     const float add_tol = settings->eps_abs;
     const float drop_tol = settings->eps_abs;
@@ -248,6 +299,11 @@ void riccati_active_set_solve(
             float rhs_norm = sqrtf(rsold);
             if (rhs_norm < ZERO_TOL) rhs_norm = 1.0f;
 
+            const float cg_tol_eff =
+                schur_cg_tol_eff(settings, status->iterations, loose_next_face);
+            loose_next_face = 0;
+            status->cg_tol_last = cg_tol_eff;
+
             const int cg_limit = schur_cg_iter_limit(settings);
             int cg_done = 0;
             int cg_tol_met = 0;
@@ -265,7 +321,7 @@ void riccati_active_set_solve(
                 float rsnew = r.squaredNorm();
                 if (fabsf(rsnew) < 1e-30f) rsnew = 0.0f;
                 if (rsnew <= 0.0f) break;
-                if (sqrtf(rsnew) / rhs_norm < settings->cg_tol) {
+                if (sqrtf(rsnew) / rhs_norm < cg_tol_eff) {
                     cg_tol_met = 1;
                     break;
                 }
@@ -274,9 +330,13 @@ void riccati_active_set_solve(
                 rsold = rsnew;
             }
             status->cg_iters_last = cg_done;
+            status->cg_iters_total += cg_done;
+            status->cg_faces++;
             if (!cg_tol_met && settings->max_schur_cg_iters > 0 &&
-                cg_done >= settings->max_schur_cg_iters)
+                cg_done >= settings->max_schur_cg_iters) {
                 status->cg_iter_cap_reached = 1;
+                status->cg_cap_faces++;
+            }
 
             CT_active_mult(active_set, n_active, ws->lambda_act, q_buf);
             Map<VectorXf>(q_buf, NZ) = -Map<VectorXf>(q_buf, NZ);
@@ -324,6 +384,7 @@ void riccati_active_set_solve(
                 status->converged = 1;
                 break;
             }
+            loose_next_face = 0;
             ws->is_active[drop_idx] = 0;
             last_drop_iter[drop_idx] = global_iter;
             int found = -1;
@@ -370,6 +431,8 @@ void riccati_active_set_solve(
             ws->active_set[ws->n_active] = add_idx;
             last_add_iter[add_idx] = global_iter;
             ws->n_active++;
+            if (settings->cg_tol_adaptive)
+                loose_next_face = 1;
             }
         }
         global_iter++;

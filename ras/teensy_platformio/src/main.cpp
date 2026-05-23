@@ -59,10 +59,8 @@ void setup() {
     while (!Serial) { continue; }
 
     riccati_active_set_default_settings(&as_settings);
-    as_settings.warm_start = 1;
+    riccati_active_set_apply_solver_config(&as_settings);
     as_settings.max_iter = 300;
-    /* Schur CG matvec cap (0 = off). Set from offline profiling on target MCU. */
-    as_settings.max_schur_cg_iters = 0;
 
     Serial.print("Xref[0:4]=");
     Serial.print(riccati_Xref[0], 4);
