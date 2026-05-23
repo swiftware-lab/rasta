@@ -93,6 +93,14 @@ void riccati_active_set_default_settings(RiccatiActiveSetSettings *s) {
     s->cg_max_iter = 200;
     s->cg_tol = 1e-4f;
     s->warm_start = 0;
+    s->max_schur_cg_iters = 0;
+}
+
+static int schur_cg_iter_limit(const RiccatiActiveSetSettings *settings) {
+    int lim = settings->cg_max_iter;
+    if (settings->max_schur_cg_iters > 0 && settings->max_schur_cg_iters < lim)
+        lim = settings->max_schur_cg_iters;
+    return lim;
 }
 
 static int active_set_equal(const int *a, const int *b, int n) {
@@ -177,6 +185,8 @@ void riccati_active_set_solve(
     }
     status->iterations = 0;
     status->converged = 0;
+    status->cg_iters_last = 0;
+    status->cg_iter_cap_reached = 0;
 
     const float add_tol = settings->eps_abs;
     const float drop_tol = settings->eps_abs;
@@ -198,6 +208,7 @@ void riccati_active_set_solve(
         const int *active_set = ws->active_set;
 
         if (n_active == 0) {
+            status->cg_iters_last = 0;
             primal = z_base;
             Map<VectorXf>(ws->dual_ineq, NINEQ).setZero();
         } else {
@@ -237,9 +248,13 @@ void riccati_active_set_solve(
             float rhs_norm = sqrtf(rsold);
             if (rhs_norm < ZERO_TOL) rhs_norm = 1.0f;
 
-            for (int cg_iter = 0; cg_iter < settings->cg_max_iter; ++cg_iter) {
+            const int cg_limit = schur_cg_iter_limit(settings);
+            int cg_done = 0;
+            int cg_tol_met = 0;
+            for (int cg_iter = 0; cg_iter < cg_limit; ++cg_iter) {
                 schur_matvec_riccati(active_set, n_active, ws->cg_p, ws->cg_Ap,
                                     &ws->riccati_ws, q_buf, ws->tmp_n);
+                cg_done++;
                 Ap += 1e-8f * p_cg;
                 float pAp = p_cg.dot(Ap);
                 if (fabsf(pAp) < 1e-30f) pAp = 0.0f;
@@ -250,11 +265,18 @@ void riccati_active_set_solve(
                 float rsnew = r.squaredNorm();
                 if (fabsf(rsnew) < 1e-30f) rsnew = 0.0f;
                 if (rsnew <= 0.0f) break;
-                if (sqrtf(rsnew) / rhs_norm < settings->cg_tol) break;
+                if (sqrtf(rsnew) / rhs_norm < settings->cg_tol) {
+                    cg_tol_met = 1;
+                    break;
+                }
                 float beta = rsnew / (rsold + ZERO_TOL);
                 p_cg = r + beta * p_cg;
                 rsold = rsnew;
             }
+            status->cg_iters_last = cg_done;
+            if (!cg_tol_met && settings->max_schur_cg_iters > 0 &&
+                cg_done >= settings->max_schur_cg_iters)
+                status->cg_iter_cap_reached = 1;
 
             CT_active_mult(active_set, n_active, ws->lambda_act, q_buf);
             Map<VectorXf>(q_buf, NZ) = -Map<VectorXf>(q_buf, NZ);

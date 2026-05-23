@@ -52,6 +52,11 @@ typedef struct {
     int cg_max_iter;
     float cg_tol;
     int warm_start;
+    /**
+     * Deterministic Schur CG matvec cap (one matvec per iteration).
+     * 0 = use cg_max_iter only; otherwise min(cg_max_iter, max_schur_cg_iters).
+     */
+    int max_schur_cg_iters;
 } RiccatiActiveSetSettings;
 
 typedef struct {
@@ -60,6 +65,10 @@ typedef struct {
     int n_active;
     float eq_violation;
     float ineq_violation;
+    /** CG iterations in the last face solve (0 if |W|=0). */
+    int cg_iters_last;
+    /** Set if any face solve in this call hit max_schur_cg_iters before cg_tol. */
+    int cg_iter_cap_reached;
 } RiccatiActiveSetStatus;
 
 void riccati_active_set_solve(
