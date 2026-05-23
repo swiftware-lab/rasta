@@ -92,6 +92,69 @@ void riccati_active_set_default_settings(RiccatiActiveSetSettings *s) {
     s->max_iter = 100;
     s->cg_max_iter = 200;
     s->cg_tol = 1e-4f;
+    s->warm_start = 0;
+}
+
+static int active_set_equal(const int *a, const int *b, int n) {
+    for (int i = 0; i < n; ++i)
+        if (a[i] != b[i]) return 0;
+    return 1;
+}
+
+/** Drop warmed constraints that are not on the boundary for the current z_base. */
+static void prune_warm_working_set(RiccatiActiveSetWorkspace *ws, const float *z,
+                                  const float *d, float tol) {
+    if (ws->n_active == 0) return;
+    int write = 0;
+    for (int a = 0; a < ws->n_active; ++a) {
+        int c = ws->active_set[a];
+        int var;
+        float sign;
+        decode_constraint(c, var, sign);
+        const float viol = sign * z[var] - d[c];
+        if (viol >= -tol) {
+            ws->active_set[write++] = c;
+        } else {
+            ws->is_active[c] = 0;
+        }
+    }
+    if (write != ws->n_active) {
+        ws->n_active = write;
+        ws->warm_has_state = 0;
+    }
+}
+
+void riccati_active_set_warm_snapshot(RiccatiActiveSetWorkspace *ws) {
+#ifdef RAS_BENCH_WARM_SNAPSHOT
+    ws->warm_snap_n_active = ws->n_active;
+    if (ws->n_active > 0) {
+        memcpy(ws->warm_snap_active_set, ws->active_set,
+               (size_t)ws->n_active * sizeof(int));
+        memcpy(ws->warm_snap_lambda, ws->lambda_act,
+               (size_t)ws->n_active * sizeof(float));
+    }
+#else
+    (void)ws;
+#endif
+}
+
+void riccati_active_set_warm_restore(RiccatiActiveSetWorkspace *ws) {
+#ifdef RAS_BENCH_WARM_SNAPSHOT
+    ws->n_active = ws->warm_snap_n_active;
+    memset(ws->is_active, 0, NINEQ * sizeof(int));
+    for (int a = 0; a < ws->n_active; ++a) {
+        int c = ws->warm_snap_active_set[a];
+        ws->is_active[c] = 1;
+    }
+    if (ws->n_active > 0) {
+        memcpy(ws->active_set, ws->warm_snap_active_set,
+               (size_t)ws->n_active * sizeof(int));
+        memcpy(ws->lambda_act, ws->warm_snap_lambda,
+               (size_t)ws->n_active * sizeof(float));
+    }
+#else
+    (void)ws;
+#endif
 }
 
 void riccati_active_set_solve(
@@ -107,8 +170,11 @@ void riccati_active_set_solve(
     float *d = ws->d_bound;
     get_d(d);
 
-    memset(ws->is_active, 0, NINEQ * sizeof(int));
-    ws->n_active = 0;
+    if (!settings->warm_start) {
+        memset(ws->is_active, 0, NINEQ * sizeof(int));
+        ws->n_active = 0;
+        ws->warm_has_state = 0;
+    }
     status->iterations = 0;
     status->converged = 0;
 
@@ -123,6 +189,9 @@ void riccati_active_set_solve(
     for (int k = 0; k <= NH; ++k)
         memcpy(ws->z_base + k * NX, x_out + k * NX, NX * sizeof(float));
     memcpy(ws->z_base + N_X, u_out, N_U * sizeof(float));
+
+    if (settings->warm_start && ws->n_active > 0)
+        prune_warm_working_set(ws, ws->z_base, d, add_tol);
 
     while (status->iterations < settings->max_iter) {
         int n_active = ws->n_active;
@@ -145,8 +214,23 @@ void riccati_active_set_solve(
             Map<VectorXf> Ap(ws->cg_Ap, n_active);
             Map<VectorXf> rhs_v(rhs_act, n_active);
 
-            lambda.setZero();
-            r = rhs_v;
+            int cg_warm = 0;
+            if (settings->warm_start && ws->warm_has_state &&
+                ws->warm_n_active == n_active &&
+                active_set_equal(ws->warm_active_set, active_set, n_active)) {
+                memcpy(ws->lambda_act, ws->warm_lambda,
+                       (size_t)n_active * sizeof(float));
+                cg_warm = 1;
+            } else {
+                lambda.setZero();
+            }
+            if (cg_warm) {
+                schur_matvec_riccati(active_set, n_active, ws->lambda_act, ws->cg_Ap,
+                                    &ws->riccati_ws, q_buf, ws->tmp_n);
+                r = rhs_v - Ap;
+            } else {
+                r = rhs_v;
+            }
             p_cg = r;
             float rsold = r.squaredNorm();
             if (fabsf(rsold) < 1e-30f) rsold = 0.0f;
@@ -231,13 +315,40 @@ void riccati_active_set_solve(
             }
         } else {
             if (ws->n_active >= RICCATI_MAX_ACTIVE) {
-                status->converged = 0;
-                break;
-            }
+                int drop_for_room = -1;
+                float min_dual = 0.0f;
+                for (int a = 0; a < n_active; ++a) {
+                    int c = active_set[a];
+                    if (ws->dual_ineq[c] < min_dual - drop_tol) {
+                        min_dual = ws->dual_ineq[c];
+                        drop_for_room = c;
+                    }
+                }
+                if (drop_for_room < 0) {
+                    status->converged = 0;
+                    break;
+                }
+                ws->is_active[drop_for_room] = 0;
+                last_drop_iter[drop_for_room] = global_iter;
+                int found = -1;
+                for (int a = 0; a < n_active; ++a) {
+                    if (active_set[a] == drop_for_room) {
+                        found = a;
+                        break;
+                    }
+                }
+                if (found >= 0) {
+                    for (int aa = found; aa < n_active - 1; ++aa)
+                        ws->active_set[aa] = ws->active_set[aa + 1];
+                    ws->n_active--;
+                }
+                ws->warm_has_state = 0;
+            } else {
             ws->is_active[add_idx] = 1;
             ws->active_set[ws->n_active] = add_idx;
             last_add_iter[add_idx] = global_iter;
             ws->n_active++;
+            }
         }
         global_iter++;
         if (global_iter > 1000000000) {
@@ -249,6 +360,17 @@ void riccati_active_set_solve(
     }
 
     status->n_active = ws->n_active;
+
+    if (settings->warm_start) {
+        ws->warm_n_active = ws->n_active;
+        ws->warm_has_state = 1;
+        if (ws->n_active > 0) {
+            memcpy(ws->warm_active_set, ws->active_set,
+                   (size_t)ws->n_active * sizeof(int));
+            memcpy(ws->warm_lambda, ws->lambda_act,
+                   (size_t)ws->n_active * sizeof(float));
+        }
+    }
 
     float *b = ws->b_dyn;
     for (int i = 0; i < NX; ++i) b[i] = -x0[i];

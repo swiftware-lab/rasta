@@ -33,6 +33,17 @@ typedef struct {
     float d_bound[RICCATI_NINEQ];
     float rhs_act[RICCATI_MAX_ACTIVE];
     float b_dyn[RICCATI_NEQ];
+    /* Warm-start cache (previous MPC step). */
+    int warm_n_active;
+    int warm_active_set[RICCATI_MAX_ACTIVE];
+    float warm_lambda[RICCATI_MAX_ACTIVE];
+    int warm_has_state;
+#ifdef RAS_BENCH_WARM_SNAPSHOT
+    /* Benchmark-only: isolate timing repeats within one MPC step. */
+    int warm_snap_n_active;
+    int warm_snap_active_set[RICCATI_MAX_ACTIVE];
+    float warm_snap_lambda[RICCATI_MAX_ACTIVE];
+#endif
 } RiccatiActiveSetWorkspace;
 
 typedef struct {
@@ -40,6 +51,7 @@ typedef struct {
     int max_iter;
     int cg_max_iter;
     float cg_tol;
+    int warm_start;
 } RiccatiActiveSetSettings;
 
 typedef struct {
@@ -62,6 +74,12 @@ void riccati_active_set_solve(
 );
 
 void riccati_active_set_default_settings(RiccatiActiveSetSettings *s);
+
+/** Save working set and multipliers (for benchmark timing repeats). */
+void riccati_active_set_warm_snapshot(RiccatiActiveSetWorkspace *ws);
+
+/** Restore a snapshot taken by riccati_active_set_warm_snapshot. */
+void riccati_active_set_warm_restore(RiccatiActiveSetWorkspace *ws);
 
 #ifdef __cplusplus
 }

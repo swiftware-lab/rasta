@@ -59,6 +59,7 @@ void setup() {
     while (!Serial) { continue; }
 
     riccati_active_set_default_settings(&as_settings);
+    as_settings.warm_start = 1;
     as_settings.max_iter = 300;
 
     Serial.print("Xref[0:4]=");

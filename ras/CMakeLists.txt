@@ -10,6 +10,8 @@ target_include_directories(ras_riccati_active_set PUBLIC
 
 target_compile_features(ras_riccati_active_set PUBLIC cxx_std_17)
 
+# Teensy / embedded builds must not define RAS_BENCH_WARM_SNAPSHOT (saves ~1.2 KiB SRAM).
+
 add_executable(ras_desktop_bench
     bench/ras_desktop_main.cpp
 )
