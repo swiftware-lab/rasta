@@ -1,0 +1,8 @@
+QP Problem Name,Solver Name,Converged,Iterations,Total Time (sec),Linear Solver Time (sec),Preconditioner Time (sec),Memory Usage (bytes),Fill Factor,Sparsification Threshold,Max Iterations,Tolerance,Diagonal Perturbation,GMRES Restart,Linear Solver Max Iter,stationarity,primal_feasibility,complementarity,non_negativity
+qp_step_0.yml,Nasoq-CG,True,0,0.0552443,0.00942546,0.00406241,25160,10,0.01,1000,1e-06,1e-08,4,1000,8.52651e-14,14.553,19923.5,0
+qp_step_1.yml,Nasoq-CG,True,7,0.0925174,0.04476,0.0141676,65696,10,0.01,1000,1e-06,1e-08,4,1000,1.42109e-14,14.4681,20116.6,0
+qp_step_10.yml,Nasoq-CG,True,10,0.0968781,0.0476869,0.0155708,75176,10,0.01,1000,1e-06,1e-08,4,1000,2.84217e-14,21.5467,18199.3,0
+qp_step_100.yml,Nasoq-CG,False,1000,0.562809,0.514917,0.015022,77016,10,0.01,1000,1e-06,1e-08,4,1000,3.59535e-12,485.634,1.25053e+06,455.617
+qp_step_101.yml,Nasoq-CG,False,1000,0.563127,0.515426,0.0151581,76680,10,0.01,1000,1e-06,1e-08,4,1000,4.36273e-12,488.158,1.27954e+06,458.161
+qp_step_102.yml,Nasoq-CG,False,1000,0.564055,0.515795,0.0153347,76768,10,0.01,1000,1e-06,1e-08,4,1000,2.44427e-12,490.035,1.30842e+06,460.043
+qp_step_103.yml,Nasoq-CG,False,1000,0.569624,0.518947,0.0154285,77504,10,0.01,1000,1e-06,1e-08,4,1000,1.46372e-12,491.39,1.33792e+06,461.392
