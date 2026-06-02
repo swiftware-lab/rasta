@@ -22,7 +22,7 @@ static void write_log_row(const fs::path&                                  yaml_
                            const std::map<std::string, double>&             kkt,
                            double                                           total_time)
 {
-    const std::string log_path = "../logs/solver_log.csv";
+    const std::string log_path = "../../logs/solver_log.csv";
     fs::create_directories(fs::path(log_path).parent_path());
 
     const bool file_exists = fs::exists(log_path);
@@ -115,30 +115,48 @@ static void run_solver_on_file(const fs::path& yaml_file) {
                   << "  C: " << C.rows() << "x" << C.cols() << "  nnz=" << C.nonZeros() << "\n"
                   << "  d: " << d.size()  << "x1\n";
 
-        const NasoqConfig config{
-            .max_iter                = 1000,
-            .tol                     = 1e-6,
-            .verbose                 = false,
-            .diag_perturb            = 1e-8,
-            .fill_factor             = 10,
-            .sparsification_threshold = 1e-2,
-            .linear_solve_max_iter   = 1000,
-            .gmres_restart           = 4,
-        };
+        // Define the parameter sweeps based on final_log.csv
+        std::vector<int> fill_factors = {4, 10};
+        std::vector<double> sparsification_thresholds = {0.0001, 0.01};
+        std::vector<int> linear_solve_max_iters = {5, 10, 20};
 
-        NasoqCG solver(H, q, A, b, C, d, config);
+        // Iterate through all combinations
+        for (int ff : fill_factors) {
+            for (double st : sparsification_thresholds) {
+                for (int max_iter : linear_solve_max_iters) {
+                    
+                    std::cout << "\n  -> Running Config: Fill Factor=" << ff 
+                              << ", Sparsification Threshold=" << st 
+                              << ", Linear Max Iter=" << max_iter << "...\n";
 
-        const auto t0 = std::chrono::high_resolution_clock::now();
-        solver.solve();
-        const double solve_time =
-            std::chrono::duration<double>(
-                std::chrono::high_resolution_clock::now() - t0).count();
+                    const NasoqConfig config{
+                        .max_iter                 = 1000,
+                        .tol                      = 1e-6,
+                        .verbose                  = false,
+                        .diag_perturb             = 1e-8,
+                        .fill_factor              = ff,
+                        .sparsification_threshold = st,
+                        .linear_solve_max_iter    = max_iter,
+                        .gmres_restart            = 4,
+                    };
 
-        const auto kkt = kkt_conditions(
-            solver.get_primal(), solver.get_dual_eq(), solver.get_dual_ineq(),
-            H, q, A, b, C, d);
+                    // Re-instantiate the solver for each fresh run
+                    NasoqCG solver(H, q, A, b, C, d, config);
 
-        write_log_row(yaml_file, config, solver.get_stats(), kkt, solve_time);
+                    const auto t0 = std::chrono::high_resolution_clock::now();
+                    solver.solve();
+                    const double solve_time =
+                        std::chrono::duration<double>(
+                            std::chrono::high_resolution_clock::now() - t0).count();
+
+                    const auto kkt = kkt_conditions(
+                        solver.get_primal(), solver.get_dual_eq(), solver.get_dual_ineq(),
+                        H, q, A, b, C, d);
+
+                    write_log_row(yaml_file, config, solver.get_stats(), kkt, solve_time);
+                }
+            }
+        }
 
     } catch (const std::exception& e) {
         std::cerr << "Error processing " << yaml_file.filename().string()
@@ -151,7 +169,7 @@ static void run_solver_on_file(const fs::path& yaml_file) {
 // ---------------------------------------------------------------------------
 
 int main(int argc, char* argv[]) {
-    const std::string target_path = (argc > 1) ? argv[1] : "../../../data";
+    const std::string target_path = (argc > 1) ? argv[1] : "../../data";
     const fs::path target(target_path);
 
     if (!fs::exists(target)) {
