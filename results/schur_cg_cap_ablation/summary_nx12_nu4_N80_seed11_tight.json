@@ -1,0 +1,86 @@
+{
+  "problem": "prob_nx12_nu4_N80_seed11_tight",
+  "warm_start": 1,
+  "runs": [
+    {
+      "max_schur_cg_iters": 0,
+      "n_steps": 120,
+      "median_solve_us": 461.95799999999997,
+      "p95_solve_us": 778.7671499999999,
+      "max_solve_us": 19214.9,
+      "median_iterations": 5.0,
+      "median_obj_gap": 0.001937805,
+      "frac_converged": 0.0
+    },
+    {
+      "max_schur_cg_iters": 3,
+      "n_steps": 120,
+      "median_solve_us": 224.6455,
+      "p95_solve_us": 394.73569999999995,
+      "max_solve_us": 7688.3,
+      "median_iterations": 5.0,
+      "median_obj_gap": 0.0015756049999999999,
+      "frac_converged": 0.0
+    },
+    {
+      "max_schur_cg_iters": 5,
+      "n_steps": 120,
+      "median_solve_us": 273.692,
+      "p95_solve_us": 449.60015,
+      "max_solve_us": 6492.27,
+      "median_iterations": 5.0,
+      "median_obj_gap": 0.00193047,
+      "frac_converged": 0.0
+    },
+    {
+      "max_schur_cg_iters": 10,
+      "n_steps": 120,
+      "median_solve_us": 564.7795,
+      "p95_solve_us": 916.28915,
+      "max_solve_us": 10972.9,
+      "median_iterations": 5.0,
+      "median_obj_gap": 0.00193778,
+      "frac_converged": 0.0
+    },
+    {
+      "max_schur_cg_iters": 20,
+      "n_steps": 120,
+      "median_solve_us": 554.9929999999999,
+      "p95_solve_us": 934.9690499999999,
+      "max_solve_us": 13260.2,
+      "median_iterations": 5.0,
+      "median_obj_gap": 0.001937805,
+      "frac_converged": 0.0
+    },
+    {
+      "max_schur_cg_iters": 50,
+      "n_steps": 120,
+      "median_solve_us": 554.4639999999999,
+      "p95_solve_us": 934.2312499999999,
+      "max_solve_us": 13329.3,
+      "median_iterations": 5.0,
+      "median_obj_gap": 0.001937805,
+      "frac_converged": 0.0
+    },
+    {
+      "max_schur_cg_iters": 100,
+      "n_steps": 120,
+      "median_solve_us": 554.6285,
+      "p95_solve_us": 1173.3674999999998,
+      "max_solve_us": 13332.2,
+      "median_iterations": 5.0,
+      "median_obj_gap": 0.001937805,
+      "frac_converged": 0.0
+    },
+    {
+      "max_schur_cg_iters": 200,
+      "n_steps": 120,
+      "median_solve_us": 553.8885,
+      "p95_solve_us": 937.29095,
+      "max_solve_us": 10054.0,
+      "median_iterations": 5.0,
+      "median_obj_gap": 0.001937805,
+      "frac_converged": 0.0
+    }
+  ]
+}
