@@ -7,10 +7,6 @@
 #include <string>
 #include <vector>
 
-// ---------------------------------------------------------------------------
-// Matrix utilities
-// ---------------------------------------------------------------------------
-
 template <typename T>
 int countNonZeros(const T& matrix) {
     int count = 0;
@@ -20,9 +16,6 @@ int countNonZeros(const T& matrix) {
     return count;
 }
 
-// Drops off-diagonal entries below `threshold` in absolute value.
-// If `force_diagonal` is true, inserts a 1.0 on any missing diagonal entry.
-// Input must be a concrete SparseMatrix, not a proxy/expression.
 template <typename T>
 Eigen::SparseMatrix<double> removeBelowThreshold(
     const T& matrix, double threshold, bool force_diagonal = false)
@@ -54,10 +47,6 @@ Eigen::SparseMatrix<double> removeBelowThreshold(
     return result;
 }
 
-// ---------------------------------------------------------------------------
-// MatrixMarket I/O
-// ---------------------------------------------------------------------------
-
 Eigen::SparseMatrix<double> parse_mm_sparse(const std::string& mm);
 Eigen::VectorXd             parse_mm_vector(const std::string& mm);
 
@@ -69,12 +58,7 @@ void load_qp_problem(const std::string&           file_name,
                      Eigen::SparseMatrix<double>& C,
                      Eigen::VectorXd&             d);
 
-// ---------------------------------------------------------------------------
-// Post-solve analysis
-// ---------------------------------------------------------------------------
 
-// Returns a map with keys: stationarity, primal_feasibility, complementarity,
-// non_negativity. `norm_type` accepts 1.0, 2.0, or Inf (default).
 std::map<std::string, double> kkt_conditions(
     const Eigen::VectorXd&             primal,
     const Eigen::VectorXd&             dual_eq,

@@ -1,4 +1,5 @@
 #include "nasoq_cg.hpp"
+#include "nasoq_qp.hpp"
 #include "utils.hpp"
 
 #include <algorithm>
@@ -31,7 +32,8 @@ static void write_log_row(const fs::path&                                file_pa
     }
 
     if (!file_exists) {
-        log << "QP Problem Name,Solver Name,CG Implementation,Converged,Iterations,"
+        log << "QP Problem Name,Solver Name,CG Implementation,"
+               "Converged,PrimalConverged,Iterations,"
                "Total Time (sec),Linear Solver Time (sec),Preconditioner Time (sec),"
                "Memory Usage (bytes),Fill Factor,Sparsification Threshold,"
                "Max Iterations,Tolerance,Diagonal Perturbation,GMRES Restart,"
@@ -59,32 +61,33 @@ static void write_log_row(const fs::path&                                file_pa
         }, it->second);
     };
 
-    const std::string converged =
-        (get_str("Linear Convergence") == "Success") ? "True" : "False";
+    const std::string converged        = get_str("Converged");
+    const std::string primal_converged = get_str("PrimalConverged");
 
-    log << file_path.filename().string()                        << ","
-        << solver_name                                          << ","
-        << cg_implementation                                    << ","
-        << converged                                            << ","
-        << get_str("Iterations")                                << ","
-        << total_time                                           << ","
-        << get_dbl("Linear Solver Time (sec)")                  << ","
-        << get_dbl("Preconditioner Time (sec)")                 << ","
+    log << file_path.filename().string()                           << ","
+        << solver_name                                             << ","
+        << cg_implementation                                       << ","
+        << (converged        == "True" ? "True" : "False")        << ","
+        << (primal_converged == "True" ? "True" : "False")        << ","
+        << get_str("Iterations")                                   << ","
+        << total_time                                              << ","
+        << get_dbl("Linear Solver Time (sec)")                     << ","
+        << get_dbl("Preconditioner Time (sec)")                    << ","
         << static_cast<long long>(get_dbl("Memory Usage (bytes)")) << ","
-        << config.fill_factor                                   << ","
-        << config.sparsification_threshold                      << ","
-        << config.max_iter                                      << ","
-        << config.tol                                           << ","
-        << config.diag_perturb                                  << ","
-        << config.gmres_restart                                 << ","
-        << config.linear_solve_max_iter                         << ","
-        << kkt.at("stationarity")                               << ","
-        << kkt.at("primal_feasibility")                         << ","
-        << kkt.at("complementarity")                            << ","
-        << kkt.at("non_negativity")                             << "\n";
+        << config.fill_factor                                      << ","
+        << config.sparsification_threshold                         << ","
+        << config.max_iter                                         << ","
+        << config.tol                                              << ","
+        << config.diag_perturb                                     << ","
+        << config.gmres_restart                                    << ","
+        << config.linear_solve_max_iter                            << ","
+        << kkt.at("stationarity")                                  << ","
+        << kkt.at("primal_feasibility")                            << ","
+        << kkt.at("complementarity")                               << ","
+        << kkt.at("non_negativity")                                << "\n";
 }
 
-
+// Stable-sorts the entire log file by Solver Name after a successful run.
 static void sort_log_file_by_solver_name()
 {
     const std::string log_path = "../../logs/solver_log.csv";
@@ -133,6 +136,7 @@ static std::string precond_kind_label(PreconditionerKind kind)
     }
     return "Unknown";
 }
+
 static std::string get_solver_name(const std::map<std::string, Nasoq::StatValue>& stats)
 {
     auto it = stats.find("Solver Name");
@@ -168,11 +172,10 @@ static void run_solver_on_file(const fs::path& file_path)
                   << "  C: " << C.rows() << "x" << C.cols() << "  nnz=" << C.nonZeros() << "\n"
                   << "  d: " << d.size()  << "x1\n";
 
-      
-        const std::vector<int>               fill_factors             = {4, 6, 8};
-        const std::vector<double>            sparsification_thresholds = {1e-6, 1e-4, 1e-2};
-        const std::vector<int>               max_iters                = {10, 20, 30, 40};
-        const std::vector<PreconditionerKind> precond_kinds           = {
+        const std::vector<int>                fill_factors              = {4, 6, 8};
+        const std::vector<double>             sparsification_thresholds = {1e-6, 1e-4, 1e-2};
+        const std::vector<int>                max_iters                 = {10, 20, 30, 40};
+        const std::vector<PreconditionerKind> precond_kinds             = {
             PreconditionerKind::CompleteLU,
             PreconditionerKind::IncompleteILU,
             PreconditionerKind::SuperILU,
@@ -193,7 +196,7 @@ static void run_solver_on_file(const fs::path& file_path)
                         config.sparsification_threshold = st;
                         config.precond_kind             = pk;
 
-                        NasoqCG solver(H, q, A, b, C, d, config);
+                        NasoqOuterSolver solver(H, q, A, b, C, d, config);
                         const std::string s_name = get_solver_name(solver.get_stats());
 
                         std::cout << "\n  -> [" << s_name << "]"
@@ -202,13 +205,13 @@ static void run_solver_on_file(const fs::path& file_path)
                                   << "  iter=" << ites << "\n";
 
                         const auto t0 = std::chrono::high_resolution_clock::now();
-                        solver.solve();
+                        const OuterSolution sol = solver.solve();
                         const double solve_time = std::chrono::duration<double>(
                             std::chrono::high_resolution_clock::now() - t0).count();
 
+                        
                         const auto kkt = kkt_conditions(
-                            solver.get_primal(), solver.get_dual_eq(), solver.get_dual_ineq(),
-                            H, q, A, b, C, d);
+                            sol.x, sol.y, sol.z, H, q, A, b, C, d);
 
                         write_log_row(file_path, config, solver.get_stats(),
                                       kkt, solve_time, s_name, cg_impl);

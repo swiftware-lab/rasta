@@ -8,10 +8,6 @@
 
 #include <yaml-cpp/yaml.h>
 
-// ---------------------------------------------------------------------------
-// MatrixMarket parsers
-// ---------------------------------------------------------------------------
-
 Eigen::SparseMatrix<double> parse_mm_sparse(const std::string& mm) {
     std::istringstream ss(mm);
     std::string line;
@@ -70,10 +66,6 @@ Eigen::VectorXd parse_mm_vector(const std::string& mm) {
     return vec;
 }
 
-// ---------------------------------------------------------------------------
-// YAML loader
-// ---------------------------------------------------------------------------
-
 static std::string strip_quotes(std::string s) {
     if (!s.empty() && s.front() == '\'') s = s.substr(1);
     if (!s.empty() && s.back()  == '\'') s.pop_back();
@@ -115,10 +107,6 @@ void load_qp_problem(const std::string&           file_name,
         d.resize(0);
     }
 }
-
-// ---------------------------------------------------------------------------
-// KKT residual analysis
-// ---------------------------------------------------------------------------
 
 std::map<std::string, double> kkt_conditions(
     const Eigen::VectorXd&             primal,
