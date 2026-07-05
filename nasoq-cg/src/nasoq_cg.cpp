@@ -1,5 +1,8 @@
 #include "nasoq_cg.hpp"
 #include "utils.hpp"
+#ifdef USE_CUDA
+#include "spmv_cuda.hpp"
+#endif
 
 #include <chrono>
 #include <iostream>
@@ -140,7 +143,9 @@ NasoqCG::NasoqCG(const Eigen::SparseMatrix<double>& H,
                  const NasoqConfig&                 config)
     : Nasoq(H, q, A, b, C, d, config)
 {
-    stats["Solver Name"]              = precondKindLabel(config.precond_kind);
+    std::string label = precondKindLabel(config.precond_kind);
+    if (config.spmv_backend == SpMVBackend::CudaGPU) label += "-GPUSpMV";
+    stats["Solver Name"] = label;
     stats["Linear Solver Time (sec)"] = 0.0;
     stats["Memory Usage (bytes)"]     = 0.0;
 }
@@ -265,10 +270,34 @@ Eigen::VectorXd NasoqCG::run_pcg(
         double rsold = r.dot(z);
 
         const double threshold = config.tol * rhs.norm();
+        #ifdef USE_CUDA
+        std::unique_ptr<CudaCSRSpMV> gpu_spmv;
+        if (config.spmv_backend == SpMVBackend::CudaGPU)
+            gpu_spmv = std::make_unique<CudaCSRSpMV>(KKT);
+        #endif  
 
         for (iterations = 0; iterations < config.linear_solve_max_iter; ++iterations) {
-            const Eigen::VectorXd Ap = KKT * p;
-            const double pAp = p.dot(Ap);
+
+    Eigen::VectorXd Ap(KKT.rows());          // declare the vector the loop uses
+#ifdef USE_CUDA
+    if (gpu_spmv) gpu_spmv->multiply(p, Ap);
+    else          Ap = KKT * p;
+#else
+    Ap = KKT * p;
+#endif
+// Temp check 
+// #ifdef USE_CUDA
+//     if (gpu_spmv) {
+//         const Eigen::VectorXd Ap_cpu = KKT * p;
+//         const double diff = (Ap - Ap_cpu).norm() / (Ap_cpu.norm() + 1e-30);
+//         if (diff > 1e-10)
+//             std::cerr << "SpMV MISMATCH at iter " << iterations
+//                       << ": rel=" << diff << "\n";
+//     }
+// #endif
+
+    const double pAp = p.dot(Ap);
+
 
             if (std::abs(pAp) < eps)   
                 break;

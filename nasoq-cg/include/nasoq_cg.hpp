@@ -17,6 +17,8 @@ enum class PreconditionerKind {
     SuperILU,      
 };
 
+enum class SpMVBackend { EigenCPU, CudaGPU}; 
+
 struct NasoqConfig {
     int max_iter = 1000;
 
@@ -35,6 +37,7 @@ struct NasoqConfig {
     bool verbose       = false;
 
     PreconditionerKind precond_kind = PreconditionerKind::SuperILU;
+    SpMVBackend spmv_backend = SpMVBackend::EigenCPU;
 };
 
 class Nasoq {

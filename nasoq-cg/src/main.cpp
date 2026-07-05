@@ -21,9 +21,13 @@ static void write_log_row(const fs::path&                                file_pa
                            const std::string&                             solver_name,
                            const std::string&                             cg_implementation)
 {
-    const std::string log_path = "../../logs/solver_log.csv";
-    fs::create_directories(fs::path(log_path).parent_path());
+    // Separate logs per SpMV backend so GPU runs don't overwrite the CPU baseline.
+    const std::string log_path =
+        (config.spmv_backend == SpMVBackend::CudaGPU)
+            ? "../../logs/solver_log_gpu.csv"
+            : "../../logs/solver_log.csv";
 
+    fs::create_directories(fs::path(log_path).parent_path());
     const bool file_exists = fs::exists(log_path);
     std::ofstream log(log_path, std::ios::app);
     if (!log.is_open()) {
@@ -88,9 +92,8 @@ static void write_log_row(const fs::path&                                file_pa
 }
 
 // Stable-sorts the entire log file by Solver Name after a successful run.
-static void sort_log_file_by_solver_name()
+static void sort_log_file_by_solver_name(const std::string& log_path)
 {
-    const std::string log_path = "../../logs/solver_log.csv";
     if (!fs::exists(log_path)) return;
 
     std::ifstream in(log_path);
@@ -173,52 +176,61 @@ static void run_solver_on_file(const fs::path& file_path)
                   << "  d: " << d.size()  << "x1\n";
 
         const std::vector<int>                fill_factors              = {4, 6, 8};
-        const std::vector<double>             sparsification_thresholds = {1e-6, 1e-4, 1e-2};
-        const std::vector<int>                max_iters                 = {10, 20, 30, 40};
-        const std::vector<PreconditionerKind> precond_kinds             = {
-            PreconditionerKind::CompleteLU,
-            PreconditionerKind::IncompleteILU,
-            PreconditionerKind::SuperILU,
-        };
+const std::vector<double>             sparsification_thresholds = {1e-6, 1e-4, 1e-2};
+const std::vector<int>                max_iters                 = {10, 20, 30, 40};
+const std::vector<PreconditionerKind> precond_kinds             = {
+    PreconditionerKind::CompleteLU,
+    PreconditionerKind::IncompleteILU,
+    PreconditionerKind::SuperILU,
+};
 
-        for (PreconditionerKind pk : precond_kinds) {
-            const std::string cg_impl = precond_kind_label(pk);
+// SpMV backends. CPU-only build runs just EigenCPU; CUDA build adds CudaGPU.
+std::vector<SpMVBackend> spmv_backends = { SpMVBackend::EigenCPU };
+#ifdef USE_CUDA
+spmv_backends.push_back(SpMVBackend::CudaGPU);
+#endif
 
-            for (int ff : fill_factors) {
-                for (double st : sparsification_thresholds) {
-                    for (int ites : max_iters) {
-                        NasoqConfig config;
-                        config.max_iter                 = ites;
-                        config.linear_solve_max_iter    = ites;
-                        config.tol                      = 1e-6;
-                        config.diag_perturb             = 1e-8;
-                        config.fill_factor              = ff;
-                        config.sparsification_threshold = st;
-                        config.precond_kind             = pk;
+for (SpMVBackend backend : spmv_backends) {
+    for (PreconditionerKind pk : precond_kinds) {
+        std::string cg_impl = precond_kind_label(pk);
+        if (backend == SpMVBackend::CudaGPU)        
+            cg_impl += "-GPUSpMV";
 
-                        NasoqOuterSolver solver(H, q, A, b, C, d, config);
-                        const std::string s_name = get_solver_name(solver.get_stats());
+        for (int ff : fill_factors) {
+            for (double st : sparsification_thresholds) {
+                for (int ites : max_iters) {
+                    NasoqConfig config;
+                    config.max_iter                 = ites;
+                    config.linear_solve_max_iter    = ites;
+                    config.tol                      = 1e-6;
+                    config.diag_perturb             = 1e-8;
+                    config.fill_factor              = ff;
+                    config.sparsification_threshold = st;
+                    config.precond_kind             = pk;
+                    config.spmv_backend             = backend;   // <-- THE MISSING LINE
 
-                        std::cout << "\n  -> [" << s_name << "]"
-                                  << "  ff=" << ff
-                                  << "  st=" << st
-                                  << "  iter=" << ites << "\n";
+                    NasoqOuterSolver solver(H, q, A, b, C, d, config);
+                    const std::string s_name = get_solver_name(solver.get_stats());
 
-                        const auto t0 = std::chrono::high_resolution_clock::now();
-                        const OuterSolution sol = solver.solve();
-                        const double solve_time = std::chrono::duration<double>(
-                            std::chrono::high_resolution_clock::now() - t0).count();
+                    std::cout << "\n  -> [" << s_name << "]"
+                              << "  ff=" << ff << "  st=" << st
+                              << "  iter=" << ites << "\n";
 
-                        
-                        const auto kkt = kkt_conditions(
-                            sol.x, sol.y, sol.z, H, q, A, b, C, d);
+                    const auto t0 = std::chrono::high_resolution_clock::now();
+                    const OuterSolution sol = solver.solve();
+                    const double solve_time = std::chrono::duration<double>(
+                        std::chrono::high_resolution_clock::now() - t0).count();
 
-                        write_log_row(file_path, config, solver.get_stats(),
-                                      kkt, solve_time, s_name, cg_impl);
-                    }
+                    const auto kkt = kkt_conditions(
+                        sol.x, sol.y, sol.z, H, q, A, b, C, d);
+
+                    write_log_row(file_path, config, solver.get_stats(),
+                                  kkt, solve_time, s_name, cg_impl);
                 }
             }
         }
+    }
+}
 
     } catch (const std::exception& e) {
         std::cerr << "Error processing " << file_path.filename().string()
@@ -257,7 +269,10 @@ int main(int argc, char* argv[])
         run_solver_on_file(target);
     }
 
-    sort_log_file_by_solver_name();
+    sort_log_file_by_solver_name("../../logs/solver_log.csv");
+    #ifdef USE_CUDA
+    sort_log_file_by_solver_name("../../logs/solver_log_gpu.csv");
+    #endif
     std::cout << "\nDone.\n";
     return 0;
 }

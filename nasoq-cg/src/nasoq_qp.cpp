@@ -7,14 +7,18 @@
 
 namespace {
 
-std::string outer_label(PreconditionerKind kind)
+std::string outer_label(const NasoqConfig& config)
 {
-    switch (kind) {
-        case PreconditionerKind::CompleteLU:    return "Nasoq-Outer-LU";
-        case PreconditionerKind::IncompleteILU: return "Nasoq-Outer-ILU";
-        case PreconditionerKind::SuperILU:      return "Nasoq-Outer-SuperILU";
+    std::string base;
+    switch (config.precond_kind) {
+        case PreconditionerKind::CompleteLU:    base = "Nasoq-Outer-LU";       break;
+        case PreconditionerKind::IncompleteILU: base = "Nasoq-Outer-ILU";      break;
+        case PreconditionerKind::SuperILU:      base = "Nasoq-Outer-SuperILU"; break;
+        default:                                base = "Nasoq-Outer";          break;
     }
-    return "Nasoq-Outer";
+    if (config.spmv_backend == SpMVBackend::CudaGPU)
+        base += "-GPUSpMV";
+    return base;
 }
 
 } 
@@ -37,7 +41,7 @@ NasoqOuterSolver::NasoqOuterSolver(const Eigen::SparseMatrix<double>& H,
     dual_ineq       = Eigen::VectorXd::Zero(0);
     dual_ineq_final = Eigen::VectorXd::Zero(m_ineq);
 
-    stats["Solver Name"]              = outer_label(config.precond_kind);
+    stats["Solver Name"]              = outer_label(config);
     stats["Iterations"]               = 0;
     stats["Converged"]                = std::string("False");
     stats["PrimalConverged"]          = std::string("False");
